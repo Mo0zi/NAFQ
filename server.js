@@ -616,8 +616,8 @@ function handleStatic(req, res, parsedUrl) {
     return;
   }
 
-  // Canonicalize /NAFQADMIN without trailing slash to /NAFQADMIN/
-  if (pathname === '/NAFQADMIN') {
+  // Support both /NAFQADMIN and /nafqadmin cleanly
+  if (pathname === '/NAFQADMIN' || pathname === '/nafqadmin' || pathname === '/nafqadmin/') {
     res.writeHead(302, { Location: '/NAFQADMIN/' });
     res.end();
     return;

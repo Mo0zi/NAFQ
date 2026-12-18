@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>NAFQ Industries | Admin Panel</title>
-  <link rel="icon" id="adminFavicon" href="../assets/logo.jpg">
+  <link rel="icon" id="adminFavicon" href="/assets/logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="/NAFQADMIN/styles.css">
 </head>
 <body>
   <!-- Authentication Gate (Server-Side Session Required) -->
   <div class="auth-overlay" id="adminAuthOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <form class="auth-card" id="adminLoginForm" novalidate>
       <div class="auth-brand">
-        <img src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <img src="/assets/logo.jpg" alt="NAFQ Industries logo">
         <div>
           <h1 id="authTitle">NAFQ Admin Portal</h1>
           <p>Sign in with your administrator credentials to manage products, SEO &amp; buyer inquiries.</p>
@@ -33,7 +33,7 @@
       <div class="admin-modal-error" id="authErrorMsg" hidden></div>
       <button type="submit" class="btn btn-primary" id="authSubmitBtn" style="width:100%">Sign In to /NAFQADMIN</button>
       <div class="auth-back-row">
-        <a href="../customer/index.html">&larr; Return to Public Website</a>
+        <a href="/customer/index.html">&larr; Return to Public Website</a>
       </div>
     </form>
   </div>
@@ -42,7 +42,7 @@
     <!-- Left Sidebar -->
     <aside class="sidebar" id="adminSidebar" aria-label="Admin Navigation">
       <div class="sidebar-brand">
-        <img id="sidebarLogo" src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <img id="sidebarLogo" src="/assets/logo.jpg" alt="NAFQ Industries logo">
         <div class="sidebar-brand-text">
           <span class="sidebar-company" id="sidebarCompanyName">NAFQ Industries</span>
           <span class="sidebar-role">Admin Panel</span>
@@ -71,7 +71,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <a class="view-site-link" href="../customer/index.html">View Website</a>
+        <a class="view-site-link" href="/customer/index.html">View Website</a>
         <button type="button" class="view-site-link sidebar-logout-btn" id="sidebarLogoutBtn">Sign Out</button>
       </div>
     </aside>
@@ -96,7 +96,7 @@
         </div>
         <div class="topbar-actions">
           <button type="button" class="btn btn-primary save-changes-btn" id="topSaveBtn">Save Changes</button>
-          <a class="btn btn-outline" href="../customer/index.html">View Website</a>
+          <a class="btn btn-outline" href="/customer/index.html">View Website</a>
           <button type="button" class="btn btn-outline" id="topbarLogoutBtn">Sign Out</button>
           <button type="button" class="btn btn-danger-outline" id="resetDefaultsBtn">Reset to Default</button>
         </div>
@@ -832,10 +832,10 @@
     </div>
   </div>
 
-  <script src="../models/SiteModel.js"></script>
-  <script src="../models/ProductModel.js"></script>
-  <script src="../models/InquiryModel.js"></script>
-  <script src="../views/AdminView.js"></script>
-  <script src="../controllers/AdminController.js"></script>
+  <script src="/models/SiteModel.js"></script>
+  <script src="/models/ProductModel.js"></script>
+  <script src="/models/InquiryModel.js"></script>
+  <script src="/views/AdminView.js"></script>
+  <script src="/controllers/AdminController.js"></script>
 </body>
 </html>

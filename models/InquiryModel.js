@@ -95,6 +95,7 @@
           return res.json();
         })
         .then(function (json) {
+          if (json && json.localOnly) return InquiryModel.getAll();
           var list = Array.isArray(json && json.inquiries) ? json.inquiries : [];
           try {
             global.localStorage.setItem(INQUIRIES_STORAGE_KEY, JSON.stringify(list));
