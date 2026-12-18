@@ -54,6 +54,10 @@
   <script src="../models/SiteModel.js"></script>
   <script>
     (function () {
+      var pref = 'system';
+      try { pref = localStorage.getItem('nafq_theme_mode_v1') || 'system'; } catch (e) {}
+      var mode = pref === 'dark' || pref === 'light' ? pref : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.setAttribute('data-theme', mode);
       var SiteModel = window.NafqModels.Site;
       function applyLegalBrand() {
         var s = SiteModel.get();

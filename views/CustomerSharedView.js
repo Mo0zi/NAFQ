@@ -121,6 +121,78 @@
     if (el) el.hidden = !visible;
   }
 
+  var THEME_KEY = 'nafq_theme_mode_v1';
+  var themeListenerBound = false;
+
+  function getThemePref() {
+    try {
+      var val = global.localStorage.getItem(THEME_KEY);
+      return val === 'dark' || val === 'light' || val === 'system' ? val : 'system';
+    } catch (e) {
+      return 'system';
+    }
+  }
+
+  function resolveThemeMode(pref) {
+    if (pref === 'dark' || pref === 'light') return pref;
+    var prefersLight =
+      global.matchMedia && global.matchMedia('(prefers-color-scheme: light)').matches;
+    return prefersLight ? 'light' : 'dark';
+  }
+
+  function applyThemeMode(pref, trFn) {
+    var mode = pref === 'dark' || pref === 'light' ? pref : 'system';
+    var resolved = resolveThemeMode(mode);
+    var docEl = global.document && global.document.documentElement;
+    if (docEl) {
+      docEl.setAttribute('data-theme-pref', mode);
+      docEl.setAttribute('data-theme', resolved);
+      docEl.style.colorScheme = resolved;
+    }
+    var sel = $('themeSelect');
+    if (sel) {
+      var tr = trFn || function (k) {
+        return (global.NafqI18n && global.NafqI18n.t(docEl ? docEl.lang || 'en' : 'en', k)) || k;
+      };
+      var labels = {
+        system: tr('themeSystem') || 'System',
+        dark: tr('themeDark') || 'Dark',
+        light: tr('themeLight') || 'White'
+      };
+      ['system', 'dark', 'light'].forEach(function (val) {
+        var opt = sel.querySelector('option[value="' + val + '"]');
+        if (opt && labels[val]) opt.textContent = labels[val];
+      });
+      sel.value = mode;
+    }
+    return resolved;
+  }
+
+  function initThemeSwitcher(trFn) {
+    var pref = getThemePref();
+    applyThemeMode(pref, trFn);
+    var sel = $('themeSelect');
+    if (sel && !sel.dataset.bound) {
+      sel.dataset.bound = '1';
+      sel.addEventListener('change', function (e) {
+        var next = e.target.value || 'system';
+        try {
+          global.localStorage.setItem(THEME_KEY, next);
+        } catch (err) {}
+        applyThemeMode(next, trFn);
+      });
+    }
+    if (!themeListenerBound && global.matchMedia) {
+      themeListenerBound = true;
+      var mq = global.matchMedia('(prefers-color-scheme: light)');
+      var onChange = function () {
+        if (getThemePref() === 'system') applyThemeMode('system');
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+  }
+
   function applyThemeVariables(theme) {
     if (!theme || !global.document || !global.document.documentElement) return;
     var root = global.document.documentElement.style;
@@ -157,6 +229,7 @@
     if ($('productSearch')) $('productSearch').placeholder = trFn('searchPlaceholder');
     if ($('modalQuoteBtn')) $('modalQuoteBtn').textContent = trFn('modalQuoteBtn');
     if ($('modalDismissBtn')) $('modalDismissBtn').textContent = trFn('modalCloseBtn');
+    initThemeSwitcher(trFn);
     return meta.code;
   }
 
@@ -686,6 +759,8 @@
     setImgState: setImgState,
     setSectionVisible: setSectionVisible,
     applyThemeVariables: applyThemeVariables,
+    applyThemeMode: applyThemeMode,
+    initThemeSwitcher: initThemeSwitcher,
     applyLanguageChrome: applyLanguageChrome,
     applyPageSeo: applyPageSeo,
     renderHeaderBrand: renderHeaderBrand,

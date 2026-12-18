@@ -1260,7 +1260,50 @@
     }
   }
 
+  function initAdminTheme() {
+    var THEME_KEY = 'nafq_theme_mode_v1';
+    function getPref() {
+      try {
+        var v = global.localStorage.getItem(THEME_KEY);
+        return v === 'dark' || v === 'light' || v === 'system' ? v : 'system';
+      } catch (e) {
+        return 'system';
+      }
+    }
+    function applyAdminTheme(pref) {
+      var mode = pref === 'dark' || pref === 'light' ? pref : 'system';
+      var resolved =
+        mode === 'system'
+          ? global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : mode;
+      global.document.documentElement.setAttribute('data-theme', resolved);
+      global.document.documentElement.setAttribute('data-theme-pref', mode);
+      if ($('adminThemeSelect')) $('adminThemeSelect').value = mode;
+    }
+    applyAdminTheme(getPref());
+    if ($('adminThemeSelect')) {
+      $('adminThemeSelect').addEventListener('change', function (e) {
+        var next = e.target.value || 'system';
+        try {
+          global.localStorage.setItem(THEME_KEY, next);
+        } catch (err) {}
+        applyAdminTheme(next);
+      });
+    }
+    if (global.matchMedia) {
+      var mq = global.matchMedia('(prefers-color-scheme: dark)');
+      var onChange = function () {
+        if (getPref() === 'system') applyAdminTheme('system');
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+  }
+
   function bootAdmin() {
+    initAdminTheme();
     bindEvents();
     bindAuthEvents();
     if (!global.fetch || (global.location && global.location.protocol === 'file:')) {
