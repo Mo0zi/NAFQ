@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, follow">
+  <title id="metaTitle">NAFQ Industries | Wholesale B2B Product Catalog (PDF Line Sheet)</title>
+  <link rel="icon" id="siteFavicon" href="../assets/logo.jpg">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    body { background: #f5ede0; color: #211208; font-family: 'Archivo', system-ui, sans-serif; margin: 0; }
+    .sheet-bar { background: #211208; color: #f5ede0; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 20; }
+    .sheet-wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+    .sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 2px solid #b5773f; padding-bottom: 20px; margin-bottom: 28px; }
+    .sheet-brand { display: flex; align-items: center; gap: 16px; }
+    .sheet-brand img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid #c9a24d; }
+    .sheet-brand h1 { margin: 0; font-size: 28px; letter-spacing: 0.04em; color: #211208; }
+    .sheet-brand p { margin: 4px 0 0; color: #5c3a21; font-size: 14px; }
+    .sheet-contact { text-align: right; font-size: 13px; color: #3b2113; line-height: 1.6; }
+    .sheet-cat { margin-top: 32px; page-break-inside: avoid; }
+    .sheet-cat-title { font-size: 20px; color: #211208; border-left: 4px solid #b5773f; padding-left: 12px; margin: 0 0 6px; text-transform: uppercase; }
+    .sheet-cat-desc { margin: 0 0 14px; color: #5c3a21; font-size: 14px; }
+    .sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .sheet-card { background: #fffcf7; border: 1px solid #d9c5a9; border-radius: 6px; overflow: hidden; break-inside: avoid; }
+    .sheet-card img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; background: #211208; }
+    .sheet-card-body { padding: 12px; }
+    .sheet-card-sub { font-size: 11px; color: #9c622c; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+    .sheet-card h3 { margin: 4px 0 6px; font-size: 15px; color: #211208; }
+    .sheet-card p { margin: 0 0 8px; font-size: 12.5px; color: #4a3425; line-height: 1.45; }
+    .sheet-specs { font-size: 12px; color: #211208; border-top: 1px solid #ebdecb; padding-top: 8px; line-height: 1.5; }
+    @media (max-width: 800px) { .sheet-grid { grid-template-columns: 1fr; } .sheet-header { flex-direction: column; align-items: flex-start; } .sheet-contact { text-align: left; } }
+    @media print { .sheet-bar { display: none; } body { background: #fff; } .sheet-wrap { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="sheet-bar">
+    <div>
+      <strong>NAFQ Industries — Wholesale Line Sheet</strong>
+      <span style="margin-left:10px;opacity:0.8;font-size:13px;">Use Print &rarr; Save as PDF for offline buyer sharing</span>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button type="button" class="btn" id="printSheetBtn">Print / Save as PDF</button>
+      <a class="btn ghost" href="./index.html">&larr; Back to Website</a>
+    </div>
+  </div>
+
+  <main class="sheet-wrap">
+    <header class="sheet-header">
+      <div class="sheet-brand">
+        <img id="sheetLogo" src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <div>
+          <h1 id="sheetCompanyName">NAFQ Industries</h1>
+          <p id="sheetTagline">Wholesale &amp; OEM Private Label Leather Garments Manufacturer</p>
+        </div>
+      </div>
+      <div class="sheet-contact" id="sheetContact"></div>
+    </header>
+
+    <div id="sheetCategoriesContainer"></div>
+  </main>
+
+  <script src="../models/SiteModel.js"></script>
+  <script src="../models/ProductModel.js"></script>
+  <script>
+    (function () {
+      var SiteModel = window.NafqModels.Site;
+      var ProductModel = window.NafqModels.Product;
+      var esc = SiteModel.escapeHtml;
+
+      function renderSheet() {
+        var site = SiteModel.get();
+        var comp = site.company || {};
+        var contact = site.contact || {};
+        document.getElementById('sheetLogo').src = SiteModel.sanitizeImageUrl(comp.logo) || SiteModel.DEFAULT_LOGO_PATH;
+        document.getElementById('sheetCompanyName').textContent = comp.name || 'NAFQ Industries';
+        document.getElementById('sheetTagline').textContent =
+          (comp.tagline || 'Crafting Premium Fashion') + ' · ' + (comp.descriptor || 'B2B OEM & Private Label');
+        var cLines = [];
+        if (contact.address) cLines.push('<div>' + esc(contact.address) + '</div>');
+        if (contact.email) cLines.push('<div>Email: ' + esc(contact.email) + '</div>');
+        if (contact.whatsapp) cLines.push('<div>WhatsApp: ' + esc(contact.whatsapp) + '</div>');
+        if (contact.phone) cLines.push('<div>Phone: ' + esc(contact.phone) + '</div>');
+        document.getElementById('sheetContact').innerHTML = cLines.join('');
+
+        var cats = SiteModel.getActiveCategories(site);
+        var products = site.products || [];
+        document.getElementById('sheetCategoriesContainer').innerHTML = cats
+          .map(function (cat) {
+            var catProducts = products.filter(function (p) {
+              var info = ProductModel.resolveTree(p, site.categories);
+              return info.isVisible && p.categoryId === cat.id;
+            });
+            if (!catProducts.length) return '';
+            return (
+              '<section class="sheet-cat">' +
+              '<h2 class="sheet-cat-title">' +
+              esc(cat.name) +
+              '</h2>' +
+              '<p class="sheet-cat-desc">' +
+              esc(cat.desc || '') +
+              '</p>' +
+              '<div class="sheet-grid">' +
+              catProducts
+                .map(function (prod) {
+                  var info = ProductModel.resolveTree(prod, site.categories);
+                  var img = (ProductModel.getImages(prod)[0] || '').trim();
+                  return (
+                    '<article class="sheet-card">' +
+                    (img ? '<img src="' + esc(img) + '" alt="' + esc(prod.imageAlt || prod.name) + '">' : '') +
+                    '<div class="sheet-card-body">' +
+                    '<div class="sheet-card-sub">' +
+                    esc(info.l2Name || cat.name) +
+                    '</div>' +
+                    '<h3>' +
+                    esc(prod.name) +
+                    '</h3>' +
+                    '<p>' +
+                    esc(prod.desc || '') +
+                    '</p>' +
+                    '<div class="sheet-specs">' +
+                    '<strong>MOQ:</strong> ' +
+                    esc(prod.moq || 'MOQ on request') +
+                    (prod.material ? '<br><strong>Leather:</strong> ' + esc(prod.material) : '') +
+                    (prod.branding ? '<br><strong>Branding:</strong> ' + esc(prod.branding) : '') +
+                    '</div>' +
+                    '</div>' +
+                    '</article>'
+                  );
+                })
+                .join('') +
+              '</div>' +
+              '</section>'
+            );
+          })
+          .join('');
+      }
+
+      document.getElementById('printSheetBtn').addEventListener('click', function () {
+        window.print();
+      });
+
+      renderSheet();
+      SiteModel.syncFromServer().then(function (res) {
+        if (res && res.updated) renderSheet();
+      });
+    })();
+  </script>
+</body>
+</html>
+

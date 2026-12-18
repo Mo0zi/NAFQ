@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /customer/
+Allow: /assets/
+Disallow: /NAFQADMIN/
+Disallow: /api/
+
+# Replace localhost with your live production domain before submitting to Google Search Console
+Sitemap: http://localhost:8000/sitemap.xml
+

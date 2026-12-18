@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="index, follow">
+  <title>Privacy Policy &amp; Buyer NDA | NAFQ Industries</title>
+  <meta name="description" content="B2B buyer privacy policy and tech-pack confidentiality notice for NAFQ Industries, Sialkot, Pakistan.">
+  <link rel="icon" href="../assets/logo.jpg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./index.html">
+        <img id="headerLogo" src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <span>
+          <b class="display" id="headerBrandName">NAFQ Industries</b>
+          <small id="headerTagline">Crafting Premium Fashion</small>
+        </span>
+      </a>
+      <nav class="main" aria-label="Primary Navigation">
+        <a href="./index.html">Home</a>
+        <a href="./products.html">Products</a>
+        <a href="./index.html#quote">Request a Quote</a>
+      </nav>
+      <a class="btn quoteBtn" href="./index.html#quote">Get a Quote</a>
+    </div>
+  </header>
+
+  <main class="wrap pad legal-section">
+    <p class="kicker">Legal &amp; Buyer Protection</p>
+    <h1 class="display big">B2B Privacy Policy &amp; Tech-Pack Confidentiality</h1>
+    <p class="lead">NAFQ Industries handles all commercial inquiries, buyer contacts, tech packs, artwork, and custom patterns in strict confidence.</p>
+
+    <h2>1. Business Contact Information Collected</h2>
+    <p>When you submit an inquiry through our Bulk Quote form, we collect your name, brand/company name, business email address, phone/WhatsApp number, destination country, product specifications, and any optional tech pack or logo file you attach. This information is used solely to prepare quotations, sample feasibility reviews, and export shipping estimates.</p>
+
+    <h2>2. Tech Packs, Custom Patterns &amp; Brand IP Confidentiality</h2>
+    <p>All tech packs, size charts, custom patterns, and private-label artwork shared with us remain the intellectual property of the submitting brand or buyer. We do not publish, resell, or redistribute private-label buyer designs or custom brand molds to third parties.</p>
+
+    <h2>3. Data Retention &amp; Deletion</h2>
+    <p>Inquiry records and uploaded files are retained strictly for business quotation and order coordination. To request correction or removal of your business inquiry data, contact us using the official email listed below.</p>
+
+    <h2>4. Official Contact</h2>
+    <p id="legalContactBlock">NAFQ Industries — Khadim Ali Rd, Sialkot, Pakistan · Email: nafqindustries786@gmail.com</p>
+
+    <div class="row" style="margin-top: 28px;">
+      <a class="btn" href="./index.html#quote">Request a Bulk Quote</a>
+      <a class="btn ghost" href="./terms.html">View B2B Export Terms</a>
+    </div>
+  </main>
+
+  <script src="../models/SiteModel.js"></script>
+  <script>
+    (function () {
+      var SiteModel = window.NafqModels.Site;
+      function applyLegalBrand() {
+        var s = SiteModel.get();
+        var comp = s.company || {};
+        var c = s.contact || {};
+        document.getElementById('headerBrandName').textContent = comp.name || 'NAFQ Industries';
+        document.getElementById('headerTagline').textContent = comp.tagline || 'Crafting Premium Fashion';
+        document.getElementById('legalContactBlock').textContent =
+          (comp.name || 'NAFQ Industries') +
+          ' — ' +
+          (c.address || 'Khadim Ali Rd, Sialkot, Pakistan') +
+          (c.email ? ' · Email: ' + c.email : '') +
+          (c.whatsapp ? ' · WhatsApp: ' + c.whatsapp : '');
+      }
+      applyLegalBrand();
+      SiteModel.syncFromServer().then(function (r) {
+        if (r && r.updated) applyLegalBrand();
+      });
+    })();
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="index, follow">
+  <title>B2B Export &amp; Sample Terms | NAFQ Industries</title>
+  <meta name="description" content="B2B wholesale manufacturing, sampling, MOQ, OEM private label and international export terms for NAFQ Industries.">
+  <link rel="icon" href="../assets/logo.jpg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./index.html">
+        <img id="headerLogo" src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <span>
+          <b class="display" id="headerBrandName">NAFQ Industries</b>
+          <small id="headerTagline">Crafting Premium Fashion</small>
+        </span>
+      </a>
+      <nav class="main" aria-label="Primary Navigation">
+        <a href="./index.html">Home</a>
+        <a href="./products.html">Products</a>
+        <a href="./index.html#quote">Request a Quote</a>
+      </nav>
+      <a class="btn quoteBtn" href="./index.html#quote">Get a Quote</a>
+    </div>
+  </header>
+
+  <main class="wrap pad legal-section">
+    <p class="kicker">Wholesale Export Conditions</p>
+    <h1 class="display big">B2B Manufacturing, Sample &amp; Export Terms</h1>
+    <p class="lead">Standard commercial framework for wholesale brands, importers, and distributors partnering with NAFQ Industries.</p>
+
+    <h2>1. B2B Manufacturing Scope &amp; MOQ</h2>
+    <p>All manufacturing is conducted strictly on a business-to-business basis. Minimum order quantities (MOQ) and per-unit pricing are confirmed per quotation based on leather grade, hardware specification, sizing curve, and packaging scope.</p>
+
+    <h2>2. Sampling &amp; Pre-Production Approval</h2>
+    <p>Every custom OEM or private-label bulk order begins with physical sample development and buyer confirmation of leather finish, hardware trims, measurements, and logo branding prior to bulk cutting.</p>
+
+    <h2>3. International Logistics &amp; Incoterms</h2>
+    <p>Export shipments from Sialkot, Pakistan are coordinated via air freight, international express courier (for sample parcels), or sea cargo under agreed Incoterms (FOB, CIF, CFR, or courier DDP where applicable).</p>
+
+    <h2>4. Official Export Contact</h2>
+    <p id="legalContactBlock">NAFQ Industries — Khadim Ali Rd, Sialkot, Pakistan · Email: nafqindustries786@gmail.com</p>
+
+    <div class="row" style="margin-top: 28px;">
+      <a class="btn" href="./index.html#quote">Request a Bulk Quote</a>
+      <a class="btn ghost" href="./privacy.html">View Privacy Policy</a>
+    </div>
+  </main>
+
+  <script src="../models/SiteModel.js"></script>
+  <script>
+    (function () {
+      var SiteModel = window.NafqModels.Site;
+      function applyLegalBrand() {
+        var s = SiteModel.get();
+        var comp = s.company || {};
+        var c = s.contact || {};
+        document.getElementById('headerBrandName').textContent = comp.name || 'NAFQ Industries';
+        document.getElementById('headerTagline').textContent = comp.tagline || 'Crafting Premium Fashion';
+        document.getElementById('legalContactBlock').textContent =
+          (comp.name || 'NAFQ Industries') +
+          ' — ' +
+          (c.address || 'Khadim Ali Rd, Sialkot, Pakistan') +
+          (c.email ? ' · Email: ' + c.email : '') +
+          (c.whatsapp ? ' · WhatsApp: ' + c.whatsapp : '');
+      }
+      applyLegalBrand();
+      SiteModel.syncFromServer().then(function (r) {
+        if (r && r.updated) applyLegalBrand();
+      });
+    })();
+  </script>
+</body>
+</html>
+

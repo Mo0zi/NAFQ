@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>NAFQ Industries | Admin Panel</title>
+  <link rel="icon" id="adminFavicon" href="../assets/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Authentication Gate (Server-Side Session Required) -->
+  <div class="auth-overlay" id="adminAuthOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form class="auth-card" id="adminLoginForm" novalidate>
+      <div class="auth-brand">
+        <img src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <div>
+          <h1 id="authTitle">NAFQ Admin Portal</h1>
+          <p>Sign in with your administrator credentials to manage products, SEO &amp; buyer inquiries.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="authUsername">Username</label>
+        <input type="text" id="authUsername" autocomplete="username" value="admin" required>
+      </div>
+      <div class="field">
+        <label for="authPassword">Password</label>
+        <input type="password" id="authPassword" autocomplete="current-password" required>
+      </div>
+      <div class="admin-modal-error" id="authErrorMsg" hidden></div>
+      <button type="submit" class="btn btn-primary" id="authSubmitBtn" style="width:100%">Sign In to /NAFQADMIN</button>
+      <div class="auth-back-row">
+        <a href="../customer/index.html">&larr; Return to Public Website</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="admin-shell" id="adminShell" hidden>
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="adminSidebar" aria-label="Admin Navigation">
+      <div class="sidebar-brand">
+        <img id="sidebarLogo" src="../assets/logo.jpg" alt="NAFQ Industries logo">
+        <div class="sidebar-brand-text">
+          <span class="sidebar-company" id="sidebarCompanyName">NAFQ Industries</span>
+          <span class="sidebar-role">Admin Panel</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" role="tablist" aria-label="Admin Sections">
+        <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="general">
+          General
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="contact">
+          Contact
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="categories">
+          Categories <span class="tab-badge" id="categoryCountBadge">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="products">
+          Products <span class="tab-badge" id="productCountBadge">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="seo">
+          SEO
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="inquiries">
+          Inquiries <span class="tab-badge" id="inquiryCountBadge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a class="view-site-link" href="../customer/index.html">View Website</a>
+        <button type="button" class="view-site-link sidebar-logout-btn" id="sidebarLogoutBtn">Sign Out</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="admin-workspace">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="mobile-menu-btn"
+            id="mobileMenuBtn"
+            aria-label="Toggle admin menu"
+            aria-expanded="false"
+          >
+            Menu
+          </button>
+          <div>
+            <h1 class="page-title" id="activeTabHeading">General Settings</h1>
+            <p class="page-subtitle">Edit any item below, then click Save Changes to update the website.</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-primary save-changes-btn" id="topSaveBtn">Save Changes</button>
+          <a class="btn btn-outline" href="../customer/index.html">View Website</a>
+          <button type="button" class="btn btn-outline" id="topbarLogoutBtn">Sign Out</button>
+          <button type="button" class="btn btn-danger-outline" id="resetDefaultsBtn">Reset to Default</button>
+        </div>
+      </header>
+
+      <div class="security-warning-banner" id="defaultPassBanner" hidden>
+        <strong>Security Reminder:</strong> You are signed in with the initial local password. Update your Admin password under <em>General &rarr; Security &amp; Password</em> before deploying live.
+      </div>
+
+      <div class="toast-banner" id="statusBanner" role="status" aria-live="polite" hidden></div>
+
+      <main class="admin-main">
+        <!-- TAB 1: GENERAL -->
+        <section class="tab-panel active" id="panel-general" role="tabpanel">
+          <details class="admin-accordion" open>
+            <summary>
+              <span>Company Identity &amp; Logo</span>
+              <span class="accordion-summary-hint">Name, tagline, top bar, logo</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="gCompanyName">Company Name</label>
+                  <input type="text" id="gCompanyName">
+                </div>
+                <div class="field">
+                  <label for="gTagline">Tagline</label>
+                  <input type="text" id="gTagline">
+                </div>
+                <div class="field">
+                  <label for="gDescriptor">Industry Descriptor</label>
+                  <input type="text" id="gDescriptor">
+                </div>
+                <div class="field">
+                  <label for="gLocation">City / Country</label>
+                  <input type="text" id="gLocation">
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="gTopBarText">Top Bar Text</label>
+                  <input type="text" id="gTopBarText">
+                </div>
+                <div class="field">
+                  <label for="gDefaultLang">Default Website Language</label>
+                  <select id="gDefaultLang">
+                    <option value="en">English (EN)</option>
+                    <option value="es">Español (ES)</option>
+                    <option value="fr">Français (FR)</option>
+                    <option value="de">Deutsch (DE)</option>
+                    <option value="ar">العربية (AR)</option>
+                    <option value="zh">中文 (ZH)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="photo-editor-box">
+                <div class="photo-thumb-preview">
+                  <img id="gLogoPreview" src="../assets/logo.jpg" alt="Current logo preview">
+                </div>
+                <div class="photo-controls-col">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gLogoUrl">Logo Image Path or URL</label>
+                    <input type="text" id="gLogoUrl" placeholder="../assets/logo.jpg">
+                  </div>
+                  <div class="inline-actions">
+                    <label class="btn btn-secondary btn-sm file-btn">
+                      Upload Logo
+                      <input type="file" class="sr-file-input" id="gLogoFile" accept="image/*">
+                    </label>
+                    <select class="asset-picker" id="gLogoAssetPicker" aria-label="Choose Logo from saved assets"></select>
+                    <button type="button" class="btn btn-outline btn-sm" id="resetLogoBtn">Restore Default</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="admin-accordion" open>
+            <summary>
+              <span>Website Section Visibility (Active / Inactive)</span>
+              <span class="accordion-summary-hint">Show or hide any section on the website</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="sections-toggle-grid" id="sectionTogglesGrid"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>Hero Section</span>
+              <span class="accordion-summary-hint">Main headline, intro, badges, hero photo</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="gHeroKicker">Small Label</label>
+                  <input type="text" id="gHeroKicker">
+                </div>
+                <div class="field">
+                  <label for="gHeroLine1">Headline Line 1</label>
+                  <input type="text" id="gHeroLine1">
+                </div>
+                <div class="field">
+                  <label for="gHeroLine2">Headline Line 2 (Outlined)</label>
+                  <input type="text" id="gHeroLine2">
+                </div>
+                <div class="field">
+                  <label for="gHeroLine3">Headline Line 3 (Accent)</label>
+                  <input type="text" id="gHeroLine3">
+                </div>
+                <div class="field">
+                  <label for="gHeroSecondaryCta">Primary Button Text</label>
+                  <input type="text" id="gHeroSecondaryCta">
+                </div>
+                <div class="field">
+                  <label for="gHeroPrimaryCta">Secondary Button Text</label>
+                  <input type="text" id="gHeroPrimaryCta">
+                </div>
+              </div>
+              <div class="field">
+                <label for="gHeroSubtitle">Hero Intro Text</label>
+                <textarea id="gHeroSubtitle" rows="3"></textarea>
+              </div>
+              <div class="card-header-row">
+                <h3 class="subsection-title" style="margin:0;padding:0;border:0">Hero Badges</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="addHeroBadgeBtn">+ Add Badge</button>
+              </div>
+              <div id="heroBadgesContainer" class="repeater-list" style="margin-bottom: 14px;"></div>
+
+              <div class="photo-editor-box">
+                <div class="photo-thumb-preview" id="gHeroPreviewBox"><span>No photo</span></div>
+                <div class="photo-controls-col">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gHeroImage">Hero Photo Path or URL</label>
+                    <input type="text" id="gHeroImage">
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gHeroImageAlt">Image Alt Text (SEO)</label>
+                    <input type="text" id="gHeroImageAlt">
+                  </div>
+                  <div class="inline-actions">
+                    <label class="btn btn-secondary btn-sm file-btn">
+                      Upload Photo
+                      <input type="file" class="sr-file-input" id="gHeroPhotoFile" accept="image/*">
+                    </label>
+                    <select class="asset-picker" id="gHeroAssetPicker" aria-label="Choose Hero photo"></select>
+                    <button type="button" class="btn btn-outline btn-sm" id="clearHeroPhotoBtn">Remove</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="resetHeroPhotoBtn">Restore Default</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>About Section</span>
+              <span class="accordion-summary-hint">Company story, checklist points, workshop photo</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="gAboutKicker">Small Label</label>
+                  <input type="text" id="gAboutKicker">
+                </div>
+                <div class="field">
+                  <label for="gAboutBadge">Photo Corner Badge</label>
+                  <input type="text" id="gAboutBadge">
+                </div>
+                <div class="field">
+                  <label for="gAboutHeading">Heading</label>
+                  <input type="text" id="gAboutHeading">
+                </div>
+                <div class="field">
+                  <label for="gAboutHeadingAccent">Heading Accent</label>
+                  <input type="text" id="gAboutHeadingAccent">
+                </div>
+              </div>
+              <div class="field">
+                <label for="gAboutBody1">Paragraph 1</label>
+                <textarea id="gAboutBody1" rows="3"></textarea>
+              </div>
+              <div class="field">
+                <label for="gAboutBody2">Paragraph 2</label>
+                <textarea id="gAboutBody2" rows="3"></textarea>
+              </div>
+              <div class="card-header-row">
+                <h3 class="subsection-title" style="margin:0;padding:0;border:0">About Checklist Points</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="addAboutPointBtn">+ Add Point</button>
+              </div>
+              <div id="aboutPointsContainer" class="repeater-list" style="margin-bottom: 14px;"></div>
+
+              <div class="photo-editor-box">
+                <div class="photo-thumb-preview" id="gAboutPreviewBox"><span>No photo</span></div>
+                <div class="photo-controls-col">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gAboutImage">About Photo Path or URL</label>
+                    <input type="text" id="gAboutImage">
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gAboutImageAlt">Image Alt Text (SEO)</label>
+                    <input type="text" id="gAboutImageAlt">
+                  </div>
+                  <div class="inline-actions">
+                    <label class="btn btn-secondary btn-sm file-btn">
+                      Upload Photo
+                      <input type="file" class="sr-file-input" id="gAboutPhotoFile" accept="image/*">
+                    </label>
+                    <select class="asset-picker" id="gAboutAssetPicker" aria-label="Choose About photo"></select>
+                    <button type="button" class="btn btn-outline btn-sm" id="clearAboutPhotoBtn">Remove</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="resetAboutPhotoBtn">Restore Default</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>OEM &amp; Private Label</span>
+              <span class="accordion-summary-hint">Custom branding options &amp; background photo</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="gOemKicker">Small Label</label>
+                  <input type="text" id="gOemKicker">
+                </div>
+                <div class="field">
+                  <label for="gOemHeading">Heading</label>
+                  <input type="text" id="gOemHeading">
+                </div>
+              </div>
+              <div class="field">
+                <label for="gOemBody">Description</label>
+                <textarea id="gOemBody" rows="3"></textarea>
+              </div>
+              <div class="card-header-row">
+                <h3 class="subsection-title" style="margin:0;padding:0;border:0">OEM Feature Points</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="addOemPointBtn">+ Add Point</button>
+              </div>
+              <div id="oemPointsContainer" class="repeater-list" style="margin-bottom: 14px;"></div>
+
+              <div class="card-header-row" style="margin-top: 14px;">
+                <h3 class="subsection-title" style="margin:0;padding:0;border:0">B2B Materials, Export &amp; Logistics Specs</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="addOemCapBtn">+ Add Spec Row</button>
+              </div>
+              <div id="oemCapabilitiesContainer" class="repeater-list" style="margin-bottom: 14px;"></div>
+
+              <div class="photo-editor-box">
+                <div class="photo-thumb-preview" id="gOemPreviewBox"><span>No photo</span></div>
+                <div class="photo-controls-col">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gOemImage">OEM Photo Path or URL</label>
+                    <input type="text" id="gOemImage">
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="gOemImageAlt">Image Alt Text (SEO)</label>
+                    <input type="text" id="gOemImageAlt">
+                  </div>
+                  <div class="inline-actions">
+                    <label class="btn btn-secondary btn-sm file-btn">
+                      Upload Photo
+                      <input type="file" class="sr-file-input" id="gOemPhotoFile" accept="image/*">
+                    </label>
+                    <select class="asset-picker" id="gOemAssetPicker" aria-label="Choose OEM photo"></select>
+                    <button type="button" class="btn btn-outline btn-sm" id="clearOemPhotoBtn">Remove</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="resetOemPhotoBtn">Restore Default</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>Manufacturing Process Steps</span>
+              <span class="accordion-summary-hint">Edit, reorder, or toggle workflow steps</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="card-header-row">
+                <div class="field" style="flex:1;margin-bottom:0">
+                  <label for="gProcessHeading">Section Heading</label>
+                  <input type="text" id="gProcessHeading">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="addProcessBtn">+ Add Step</button>
+              </div>
+              <div id="processContainer" class="repeater-list"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>Why Business Buyers Work With Us</span>
+              <span class="accordion-summary-hint">Edit or toggle buyer benefit cards</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="card-header-row">
+                <div class="field" style="flex:1;margin-bottom:0">
+                  <label for="gWhyHeading">Section Heading</label>
+                  <input type="text" id="gWhyHeading">
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="addWhyBtn">+ Add Card</button>
+              </div>
+              <div id="whyContainer" class="repeater-list"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>Frequently Asked Questions (FAQ)</span>
+              <span class="accordion-summary-hint">Add, edit, or toggle FAQ items</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="card-header-row">
+                <p class="card-help">Questions appear in the FAQ accordion and Schema.org FAQPage data.</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="addFaqBtn">+ Add FAQ</button>
+              </div>
+              <div id="faqContainer" class="repeater-list"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary>
+              <span>Theme Colours</span>
+              <span class="accordion-summary-hint">Customize brand leather palette</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="card-header-row">
+                <p class="card-help">Change the main colours across the customer website.</p>
+                <button type="button" class="btn btn-outline btn-sm" id="resetThemeBtn">Reset Colours</button>
+              </div>
+              <div class="theme-grid" id="themeColorGrid"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion" id="securityAccordion">
+            <summary>
+              <span>Security &amp; Admin Password</span>
+              <span class="accordion-summary-hint">Update /NAFQADMIN login credentials</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="secNewUsername">Admin Username</label>
+                  <input type="text" id="secNewUsername" autocomplete="username">
+                </div>
+                <div class="field">
+                  <label for="secCurrentPass">Current Password</label>
+                  <input type="password" id="secCurrentPass" autocomplete="current-password">
+                </div>
+                <div class="field">
+                  <label for="secNewPass">New Password (min 8 chars)</label>
+                  <input type="password" id="secNewPass" autocomplete="new-password">
+                </div>
+              </div>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="updatePasswordBtn">Update Login Credentials</button>
+                <span class="char-counter" id="secPasswordMsg"></span>
+              </div>
+            </div>
+          </details>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- TAB 2: CONTACT -->
+        <section class="tab-panel" id="panel-contact" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Contact Details</h2>
+            <p class="card-help">
+              Empty fields stay hidden on the website. Adding a WhatsApp number turns on the floating WhatsApp button.
+            </p>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="cPhone">Phone Number</label>
+                <input type="text" id="cPhone" placeholder="e.g. +92 300 0000000">
+              </div>
+              <div class="field">
+                <label for="cWhatsapp">WhatsApp Number (with country code)</label>
+                <input type="text" id="cWhatsapp" placeholder="e.g. 923000000000">
+              </div>
+              <div class="field">
+                <label for="cEmail">Business Email</label>
+                <input type="email" id="cEmail" placeholder="e.g. sales@nafqindustries.com">
+              </div>
+              <div class="field">
+                <label for="cHours">Working Hours</label>
+                <input type="text" id="cHours" placeholder="e.g. Mon–Sat 9:00 AM – 6:00 PM PKT">
+              </div>
+            </div>
+            <div class="field">
+              <label for="cAddress">Factory / Office Address</label>
+              <input type="text" id="cAddress" placeholder="Sialkot, Pakistan">
+            </div>
+            <div class="field">
+              <label for="cWebhookUrl">Inquiry Email / Webhook URL (Optional)</label>
+              <input type="url" id="cWebhookUrl" placeholder="https://hooks.zapier.com/... or webhook endpoint to forward RFQs">
+            </div>
+
+            <h3 class="subsection-title">Social Links (with Active / Inactive Toggles)</h3>
+            <div id="socialLinksContainer" class="repeater-list"></div>
+
+            <h3 class="subsection-title">Quote &amp; Footer Copy</h3>
+            <div class="field">
+              <label for="cQuoteHeading">Quote Section Heading</label>
+              <input type="text" id="cQuoteHeading">
+            </div>
+            <div class="field">
+              <label for="cQuoteIntro">Quote Section Intro</label>
+              <textarea id="cQuoteIntro" rows="2"></textarea>
+            </div>
+            <div class="field">
+              <label for="cFooterText">Footer Summary Text</label>
+              <textarea id="cFooterText" rows="2"></textarea>
+            </div>
+          </div>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- TAB 3: CATEGORIES (CLEAN COLLAPSIBLE TREE) -->
+        <section class="tab-panel" id="panel-categories" role="tabpanel" hidden>
+          <details class="admin-accordion">
+            <summary>
+              <span>Collections Section Heading &amp; Intro</span>
+              <span class="accordion-summary-hint">Optional title and subtitle above categories</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="field">
+                <label for="pCollectionsHeading">Collections Heading</label>
+                <input type="text" id="pCollectionsHeading">
+              </div>
+              <div class="field">
+                <label for="pCollectionsIntro">Collections Intro</label>
+                <textarea id="pCollectionsIntro" rows="2"></textarea>
+              </div>
+            </div>
+          </details>
+
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2>Categories &amp; Subcategories (Up to 3 Levels)</h2>
+                <p class="card-help">
+                  Click <strong>Edit</strong> on any category to update its SEO description, photo, or subcategories.
+                </p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="addCategoryBtn">+ Add Category</button>
+            </div>
+
+            <div class="list-toolbar">
+              <input type="search" id="catAdminSearch" placeholder="Search categories...">
+            </div>
+
+            <div id="categoriesContainer" class="compact-list"></div>
+          </div>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- TAB 4: PRODUCTS (CLEAN COLLAPSIBLE LIST) -->
+        <section class="tab-panel" id="panel-products" role="tabpanel" hidden>
+          <details class="admin-accordion">
+            <summary>
+              <span>Products Catalogue Heading &amp; Intro</span>
+              <span class="accordion-summary-hint">Optional title and subtitle above products</span>
+            </summary>
+            <div class="accordion-body">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="pProductsHeading">Products Heading</label>
+                  <input type="text" id="pProductsHeading">
+                </div>
+                <div class="field">
+                  <label for="pHomeProductsLimit">Featured Products on Homepage</label>
+                  <select id="pHomeProductsLimit">
+                    <option value="3">3 Products (1 Row — Recommended)</option>
+                    <option value="6">6 Products (2 Rows)</option>
+                    <option value="9">9 Products (3 Rows)</option>
+                    <option value="12">12 Products (4 Rows)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="pProductsIntro">Products Intro</label>
+                <textarea id="pProductsIntro" rows="2"></textarea>
+              </div>
+            </div>
+          </details>
+
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2>Products</h2>
+                <p class="card-help">
+                  Click <strong>Edit</strong> on any product to upload <strong>3 to 5 photos</strong> (minimum 3, maximum 5), set categories, MOQ, or SEO description.
+                </p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="addProductBtn">+ Add Product</button>
+            </div>
+
+            <div class="list-toolbar">
+              <input type="search" id="prodAdminSearch" placeholder="Search products...">
+              <select id="prodAdminCatFilter" aria-label="Filter products by category">
+                <option value="All">All Categories</option>
+              </select>
+            </div>
+
+            <div id="productsContainer" class="compact-list"></div>
+          </div>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- TAB 5: SEO -->
+        <section class="tab-panel" id="panel-seo" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Search Engine Optimization (SEO)</h2>
+            <p class="card-help">
+              Updates the browser title, meta description, keywords, Open Graph tags, and Schema.org data.
+            </p>
+            <div class="field">
+              <label for="sTitle">SEO Title <span class="char-counter" id="seoTitleCount"></span></label>
+              <input type="text" id="sTitle">
+            </div>
+            <div class="field">
+              <label for="sDescription">Meta Description <span class="char-counter" id="seoDescCount"></span></label>
+              <textarea id="sDescription" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label for="sKeywords">Keywords (comma-separated)</label>
+              <textarea id="sKeywords" rows="3"></textarea>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2>Footer SEO Items</h2>
+                <p class="card-help">
+                  Keyword-rich manufacturing specialties and internal SEO links displayed in the website footer.
+                </p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="addSeoFooterItemBtn">+ Add SEO Item</button>
+            </div>
+            <div class="field">
+              <label for="sFooterHeading">Footer SEO Heading</label>
+              <input type="text" id="sFooterHeading">
+            </div>
+            <div class="field">
+              <label for="sFooterSummary">Footer SEO Summary Text</label>
+              <textarea id="sFooterSummary" rows="2"></textarea>
+            </div>
+            <div id="seoFooterItemsContainer" class="repeater-list"></div>
+          </div>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+
+        <!-- TAB 6: INQUIRIES -->
+        <section class="tab-panel" id="panel-inquiries" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2>Customer Quote Inquiries</h2>
+                <p class="card-help">
+                  Bulk quote requests sent from the customer website appear here.
+                </p>
+              </div>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="exportInquiriesBtn">Export CSV</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="clearInquiriesBtn">Clear All</button>
+              </div>
+            </div>
+            <div id="inquiriesContainer" class="inquiries-list"></div>
+          </div>
+
+          <div class="tab-save-bar">
+            <button type="button" class="btn btn-primary save-changes-btn">Save Changes</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ADD CATEGORY POPUP MODAL -->
+  <div class="admin-modal" id="addCategoryModal" role="dialog" aria-modal="true" aria-labelledby="addCatModalTitle" hidden>
+    <div class="admin-modal-backdrop" data-close-modal="addCategoryModal"></div>
+    <div class="admin-modal-card admin-modal-card-sm">
+      <div class="admin-modal-head">
+        <div>
+          <h3 id="addCatModalTitle">Add New Category</h3>
+          <p class="card-help" style="margin:2px 0 0">Fill in the category details below and click Create Category.</p>
+        </div>
+        <button type="button" class="admin-modal-close" data-close-modal="addCategoryModal" aria-label="Close modal">×</button>
+      </div>
+      <div class="admin-modal-body">
+        <div class="admin-modal-error" id="newCatModalError" hidden></div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="newCatName">Category Name *</label>
+            <input type="text" id="newCatName" placeholder="e.g. Leather Jackets">
+          </div>
+          <div class="field">
+            <label for="newCatSubName">First Subcategory (Optional)</label>
+            <input type="text" id="newCatSubName" placeholder="e.g. Biker Jackets">
+          </div>
+        </div>
+        <div class="field">
+          <label for="newCatDesc">SEO Description</label>
+          <textarea id="newCatDesc" rows="2" placeholder="Wholesale & OEM leather goods manufactured in Sialkot, Pakistan."></textarea>
+        </div>
+        <div class="photo-editor-box">
+          <div class="photo-thumb-preview" id="newCatPreviewBox"><span>No photo</span></div>
+          <div class="photo-controls-col">
+            <div class="field" style="margin-bottom:0">
+              <label for="newCatImage">Category Photo Path or URL</label>
+              <input type="text" id="newCatImage" placeholder="../assets/images/products/...">
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label for="newCatImageAlt">Image Alt Text (SEO)</label>
+              <input type="text" id="newCatImageAlt" placeholder="Wholesale leather category crafted in Sialkot">
+            </div>
+            <div class="inline-actions">
+              <label class="btn btn-secondary btn-sm file-btn">
+                Upload Photo
+                <input type="file" class="sr-file-input" id="newCatPhotoFile" accept="image/*">
+              </label>
+              <select class="asset-picker" id="newCatAssetPicker" aria-label="Choose category asset"></select>
+              <button type="button" class="btn btn-outline btn-sm" id="clearNewCatPhotoBtn">Remove</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-status-row">
+          <span>Status on Website</span>
+          <label class="switch-toggle">
+            <input type="checkbox" id="newCatActive" checked>
+            <span class="switch-slider"></span>
+            <span class="switch-text" id="newCatActiveLabel">Active</span>
+          </label>
+        </div>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="addCategoryModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmAddCatBtn">Create Category</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD PRODUCT POPUP MODAL -->
+  <div class="admin-modal" id="addProductModal" role="dialog" aria-modal="true" aria-labelledby="addProdModalTitle" hidden>
+    <div class="admin-modal-backdrop" data-close-modal="addProductModal"></div>
+    <div class="admin-modal-card admin-modal-card-lg">
+      <div class="admin-modal-head">
+        <div>
+          <h3 id="addProdModalTitle">Add New Product</h3>
+          <p class="card-help" style="margin:2px 0 0">Enter product details and upload 3 to 5 photos before creating.</p>
+        </div>
+        <button type="button" class="admin-modal-close" data-close-modal="addProductModal" aria-label="Close modal">×</button>
+      </div>
+      <div class="admin-modal-body">
+        <div class="admin-modal-error" id="newProdModalError" hidden></div>
+        <div class="form-grid-3">
+          <div class="field">
+            <label for="newProdCat1">Category (Level 1) *</label>
+            <select id="newProdCat1"></select>
+          </div>
+          <div class="field">
+            <label for="newProdCat2">Subcategory (Level 2)</label>
+            <select id="newProdCat2"></select>
+          </div>
+          <div class="field">
+            <label for="newProdCat3">Sub-subcategory (Level 3)</label>
+            <select id="newProdCat3"></select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="newProdName">Product Name *</label>
+            <input type="text" id="newProdName" placeholder="e.g. Black Quilted Biker Jacket">
+          </div>
+          <div class="field">
+            <label for="newProdMoq">MOQ</label>
+            <input type="text" id="newProdMoq" value="MOQ on request">
+          </div>
+        </div>
+        <div class="field">
+          <label for="newProdDesc">SEO Description</label>
+          <textarea id="newProdDesc" rows="2" placeholder="Wholesale B2B manufacturing with custom designs and private label branding."></textarea>
+        </div>
+
+        <div id="newProdPhotoSlotsWrap"></div>
+
+        <details class="advanced-specs">
+          <summary>Additional Specs (Material, Sizes, Colours, Branding, Lead Time, Alt Text)</summary>
+          <div class="advanced-specs-body">
+            <div class="form-grid-2">
+              <div class="field"><label for="newProdMaterial">Leather / Material</label><input type="text" id="newProdMaterial" value="Genuine leather options"></div>
+              <div class="field"><label for="newProdSizes">Sizes / Grading</label><input type="text" id="newProdSizes" value="Custom sizing available"></div>
+              <div class="field"><label for="newProdColors">Colours</label><input type="text" id="newProdColors" value="Custom shades on request"></div>
+              <div class="field"><label for="newProdBranding">Branding &amp; Packaging</label><input type="text" id="newProdBranding" value="Embossed logo, woven labels &amp; packaging"></div>
+              <div class="field"><label for="newProdLeadTime">Lead Time</label><input type="text" id="newProdLeadTime" value="Confirmed upon brief &amp; quantity"></div>
+              <div class="field"><label for="newProdImageAlt">Image Alt Text (SEO)</label><input type="text" id="newProdImageAlt" placeholder="Wholesale leather product manufactured in Sialkot"></div>
+            </div>
+          </div>
+        </details>
+
+        <div class="modal-status-row" style="margin-top: 12px;">
+          <span>Status on Website (Requires 3–5 photos when Active)</span>
+          <label class="switch-toggle">
+            <input type="checkbox" id="newProdActive" checked>
+            <span class="switch-slider"></span>
+            <span class="switch-text" id="newProdActiveLabel">Active</span>
+          </label>
+        </div>
+      </div>
+      <div class="admin-modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="addProductModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmAddProdBtn">Create Product</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../models/SiteModel.js"></script>
+  <script src="../models/ProductModel.js"></script>
+  <script src="../models/InquiryModel.js"></script>
+  <script src="../views/AdminView.js"></script>
+  <script src="../controllers/AdminController.js"></script>
+</body>
+</html>

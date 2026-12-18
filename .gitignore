@@ -1,0 +1,10 @@
+# Runtime SQLite database, session secret & buyer uploads
+data/
+uploads/
+
+# Environment & local OS artifacts
+.env
+.env.*
+.DS_Store
+node_modules/
+*.log
