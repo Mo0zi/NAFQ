@@ -253,4 +253,3 @@ module.exports = function handler(req, res) {
 
   return sendJson(res, 404, { error: 'API route not found' });
 };
-

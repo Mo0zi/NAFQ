@@ -47,4 +47,3 @@
     { "source": "/uploads/(.*)", "destination": "/api/not-found" }
   ]
 }
-

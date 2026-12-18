@@ -100,10 +100,7 @@
       inQuoteList: 'In Quote List',
       quoteListTitle: 'Shortlisted Quote Styles',
       proceedToQuote: 'Proceed to Bulk Quote',
-      clearList: 'Clear',
-      themeSystem: 'System',
-      themeDark: 'Dark',
-      themeLight: 'White'
+      clearList: 'Clear'
     },
     es: {
       langLabel: 'Idioma',
@@ -182,16 +179,7 @@
       productPlural: 'PRODUCTOS',
       oemQuoteOption: 'Fabricación OEM / Marca Privada',
       noCatsAdded: 'Aún no hay categorías agregadas.',
-      requestCustomOem: 'Solicitar Pedido OEM Personalizado',
-      downloadCatalogBtn: 'Descargar Catálogo (PDF)',
-      addToQuoteList: '+ Lista de Cotización',
-      inQuoteList: 'En Lista',
-      quoteListTitle: 'Estilos Seleccionados',
-      proceedToQuote: 'Ir a Cotización',
-      clearList: 'Limpiar',
-      themeSystem: 'Sistema',
-      themeDark: 'Oscuro',
-      themeLight: 'Blanco'
+      requestCustomOem: 'Solicitar Pedido OEM Personalizado'
     },
     fr: {
       langLabel: 'Langue',
@@ -270,16 +258,7 @@
       productPlural: 'PRODUITS',
       oemQuoteOption: 'Fabrication OEM / Marque Privée',
       noCatsAdded: 'Aucune catégorie ajoutée pour le moment.',
-      requestCustomOem: 'Demander une Commande OEM Sur Mesure',
-      downloadCatalogBtn: 'Télécharger le Catalogue (PDF)',
-      addToQuoteList: '+ Liste Devis',
-      inQuoteList: 'Ajouté',
-      quoteListTitle: 'Styles Sélectionnés',
-      proceedToQuote: 'Demander un Devis',
-      clearList: 'Effacer',
-      themeSystem: 'Système',
-      themeDark: 'Sombre',
-      themeLight: 'Blanc'
+      requestCustomOem: 'Demander une Commande OEM Sur Mesure'
     },
     de: {
       langLabel: 'Sprache',
@@ -358,16 +337,7 @@
       productPlural: 'PRODUKTE',
       oemQuoteOption: 'OEM / Private-Label-Fertigung',
       noCatsAdded: 'Noch keine Kategorien hinzugefügt.',
-      requestCustomOem: 'Individuellen OEM-Auftrag anfragen',
-      downloadCatalogBtn: 'Katalog Herunterladen (PDF)',
-      addToQuoteList: '+ Anfrageliste',
-      inQuoteList: 'Ausgewählt',
-      quoteListTitle: 'Ausgewählte Modelle',
-      proceedToQuote: 'Zur Mengen-Anfrage',
-      clearList: 'Leeren',
-      themeSystem: 'System',
-      themeDark: 'Dunkel',
-      themeLight: 'Weiß'
+      requestCustomOem: 'Individuellen OEM-Auftrag anfragen'
     },
     ar: {
       langLabel: 'اللغة',
@@ -443,16 +413,7 @@
       productPlural: 'منتجات',
       oemQuoteOption: 'تصنيع OEM / العلامة الخاصة',
       noCatsAdded: 'لم تتم إضافة تصنيفات بعد.',
-      requestCustomOem: 'طلب تصنيع OEM مخصص',
-      downloadCatalogBtn: 'تحميل الكتالوج (PDF)',
-      addToQuoteList: '+ قائمة العرض',
-      inQuoteList: 'في القائمة',
-      quoteListTitle: 'المنتجات المختارة',
-      proceedToQuote: 'إرسال طلب عرض السعر',
-      clearList: 'مسح',
-      themeSystem: 'النظام',
-      themeDark: 'داكن',
-      themeLight: 'أبيض'
+      requestCustomOem: 'طلب تصنيع OEM مخصص'
     },
     zh: {
       langLabel: '语言',
@@ -527,16 +488,7 @@
       productPlural: '款产品',
       oemQuoteOption: 'OEM / 贴牌定制生产',
       noCatsAdded: '暂未添加任何分类。',
-      requestCustomOem: '申请 OEM 定制生产',
-      downloadCatalogBtn: '下载批发目录 (PDF)',
-      addToQuoteList: '+ 加入询价单',
-      inQuoteList: '已加入询价',
-      quoteListTitle: '已选询价款式',
-      proceedToQuote: '前往提交批量询价',
-      clearList: '清空',
-      themeSystem: '跟随系统',
-      themeDark: '深色主题',
-      themeLight: '白色主题'
+      requestCustomOem: '申请 OEM 定制生产'
     }
   };
 
