@@ -1783,7 +1783,7 @@
     contact: {
       phone: '',
       whatsapp: '+92 306 9381089',
-      email: 'nafqindustries786@gmail.com',
+      email: 'nafqindustriesofficial@gmail.com',
       address: 'Khadim Ali Rd, Sialkot, Pakistan',
       hours: '',
       webhookUrl: ''
