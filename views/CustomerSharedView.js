@@ -422,6 +422,29 @@
         '</a></div>'
       );
     }
+    var socialObj = site.social || {};
+    var footerSocialLinks = [
+      ['Facebook', socialObj.facebook],
+      ['Instagram', socialObj.instagram],
+      ['LinkedIn', socialObj.linkedin],
+      ['X', socialObj.x],
+      ['Pinterest', socialObj.pinterest]
+    ]
+      .filter(function (entry) {
+        return entry[1] && entry[1].active !== false && entry[1].url && entry[1].url.trim();
+      })
+      .map(function (entry) {
+        return (
+          '<a target="_blank" rel="noopener noreferrer" href="' +
+          esc(SiteModel.sanitizeExternalUrl(entry[1].url)) +
+          '" style="color: var(--gold); margin-right: 12px;">' +
+          esc(entry[0]) +
+          '</a>'
+        );
+      });
+    if (footerSocialLinks.length) {
+      footLines.push('<div style="margin-top: 6px;">' + footerSocialLinks.join('') + '</div>');
+    }
     $('footerContact').innerHTML = footLines.join('');
 
     var activeCats = SiteModel.getActiveCategories(site);

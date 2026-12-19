@@ -321,7 +321,8 @@
       ['Facebook', social.facebook],
       ['Instagram', social.instagram],
       ['LinkedIn', social.linkedin],
-      ['X', social.x]
+      ['X', social.x],
+      ['Pinterest', social.pinterest]
     ].filter(function (entry) {
       return entry[1] && entry[1].active !== false && entry[1].url && entry[1].url.trim();
     });

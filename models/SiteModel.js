@@ -1792,7 +1792,8 @@
       facebook: { url: '', active: true },
       instagram: { url: '', active: true },
       linkedin: { url: '', active: true },
-      x: { url: '', active: true }
+      x: { url: '', active: true },
+      pinterest: { url: 'https://pin.it/2034cL6w5', active: true }
     },
     footerText:
       'B2B leather garments manufacturing in Sialkot, Pakistan — wholesale, OEM and private label leather jackets, bags, wallets, belts, gloves, vests, trousers, apparel and small leather goods.'
@@ -2012,7 +2013,7 @@
     var absLogo = toAbsolutePublicUrl(logoUrl);
     var activeCats = getActiveCategories(site);
 
-    var sameAs = ['facebook', 'instagram', 'linkedin', 'x']
+    var sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'pinterest']
       .map(function (key) {
         var entry = social[key];
         if (!entry || entry.active === false) return '';
