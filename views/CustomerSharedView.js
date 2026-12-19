@@ -428,7 +428,8 @@
       ['Instagram', socialObj.instagram],
       ['LinkedIn', socialObj.linkedin],
       ['X', socialObj.x],
-      ['Pinterest', socialObj.pinterest]
+      ['Pinterest', socialObj.pinterest],
+      ['Threads', socialObj.threads]
     ]
       .filter(function (entry) {
         return entry[1] && entry[1].active !== false && entry[1].url && entry[1].url.trim();

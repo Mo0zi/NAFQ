@@ -32,7 +32,8 @@
     { key: 'instagram', label: 'Instagram URL', placeholder: 'https://instagram.com/...' },
     { key: 'linkedin', label: 'LinkedIn URL', placeholder: 'https://linkedin.com/company/...' },
     { key: 'x', label: 'X (Twitter) URL', placeholder: 'https://x.com/...' },
-    { key: 'pinterest', label: 'Pinterest URL', placeholder: 'https://pin.it/...' }
+    { key: 'pinterest', label: 'Pinterest URL', placeholder: 'https://pin.it/...' },
+    { key: 'threads', label: 'Threads URL', placeholder: 'https://www.threads.com/@...' }
   ];
 
   var THEME_FIELDS = [

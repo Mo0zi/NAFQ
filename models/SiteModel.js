@@ -1793,7 +1793,8 @@
       instagram: { url: '', active: true },
       linkedin: { url: '', active: true },
       x: { url: '', active: true },
-      pinterest: { url: 'https://pin.it/2034cL6w5', active: true }
+      pinterest: { url: 'https://pin.it/2034cL6w5', active: true },
+      threads: { url: 'https://www.threads.com/@nafq_industries', active: true }
     },
     footerText:
       'B2B leather garments manufacturing in Sialkot, Pakistan — wholesale, OEM and private label leather jackets, bags, wallets, belts, gloves, vests, trousers, apparel and small leather goods.'
@@ -2013,7 +2014,7 @@
     var absLogo = toAbsolutePublicUrl(logoUrl);
     var activeCats = getActiveCategories(site);
 
-    var sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'pinterest']
+    var sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'pinterest', 'threads']
       .map(function (key) {
         var entry = social[key];
         if (!entry || entry.active === false) return '';
