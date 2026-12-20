@@ -188,7 +188,11 @@ module.exports = function handler(req, res) {
     return sendJson(res, 200, { ok: true, initialized: false, localOnly: true, data: null });
   }
 
-  if (pathname === '/api/site' && (method === 'PUT' || method === 'POST' || method === 'DELETE')) {
+  if (
+    (pathname === '/api/site' && (method === 'PUT' || method === 'POST' || method === 'DELETE')) ||
+    (pathname === '/api/site/reset' && method === 'POST') ||
+    (pathname === '/api/media' && method === 'POST')
+  ) {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     return sendJson(res, 200, { ok: true, localOnly: true });
   }
@@ -246,7 +250,11 @@ module.exports = function handler(req, res) {
     return sendJson(res, 200, { ok: true, localOnly: true, inquiries: [] });
   }
 
-  if (pathname.indexOf('/api/inquiries') === 0 && method === 'DELETE') {
+  if (
+    (pathname === '/api/inquiries/delete' && method === 'POST') ||
+    (pathname === '/api/inquiries/clear' && method === 'POST') ||
+    (pathname.indexOf('/api/inquiries') === 0 && method === 'DELETE')
+  ) {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     return sendJson(res, 200, { ok: true, localOnly: true });
   }

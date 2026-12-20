@@ -11,6 +11,7 @@ declare(strict_types=1);
 $ROOT = dirname(__DIR__);
 $DATA_DIR = $ROOT . '/data';
 $UPLOADS_DIR = $ROOT . '/uploads/techpacks';
+$MEDIA_DIR = $ROOT . '/uploads/media';
 $SITE_FILE = $DATA_DIR . '/site_config.json';
 $INQUIRIES_FILE = $DATA_DIR . '/inquiries.json';
 $AUTH_FILE = $DATA_DIR . '/admin_auth.json';
@@ -19,10 +20,13 @@ $COOKIE_NAME = 'nafq_admin_session';
 $SESSION_TTL = 12 * 60 * 60;
 
 if (!is_dir($DATA_DIR)) {
-    @mkdir($DATA_DIR, 0750, true);
+    @mkdir($DATA_DIR, 0755, true);
 }
 if (!is_dir($UPLOADS_DIR)) {
-    @mkdir($UPLOADS_DIR, 0750, true);
+    @mkdir($UPLOADS_DIR, 0755, true);
+}
+if (!is_dir($MEDIA_DIR)) {
+    @mkdir($MEDIA_DIR, 0755, true);
 }
 
 // Defense-in-depth .htaccess blocks direct web access to data/ and uploads/
@@ -284,12 +288,52 @@ if ($pathname === '/api/site' && ($method === 'PUT' || $method === 'POST')) {
     sendJson(200, ['ok' => true, 'localOnly' => false, 'updatedAt' => gmdate('c')]);
 }
 
-if ($pathname === '/api/site' && $method === 'DELETE') {
+if (($pathname === '/api/site' && $method === 'DELETE') || ($pathname === '/api/site/reset' && $method === 'POST')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
     if (file_exists($SITE_FILE)) {
         @unlink($SITE_FILE);
     }
-    sendJson(200, ['ok' => true]);
+    sendJson(200, ['ok' => true, 'localOnly' => false]);
+}
+
+// --- Admin Media Uploads (keep site_config.json lightweight) ---
+if ($pathname === '/api/media' && $method === 'POST') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $body = readRequestJson();
+    $dataUrl = (string)($body['dataUrl'] ?? '');
+    if (strpos($dataUrl, 'data:image/') !== 0 || strpos($dataUrl, ',') === false) {
+        sendJson(400, ['error' => 'Invalid image dataUrl']);
+    }
+    [$meta, $b64] = explode(',', $dataUrl, 2);
+    $ext = 'jpg';
+    if (stripos($meta, 'image/webp') !== false) $ext = 'webp';
+    elseif (stripos($meta, 'image/png') !== false) $ext = 'png';
+    $bytes = base64_decode($b64, true);
+    if ($bytes === false || strlen($bytes) > 5 * 1024 * 1024) {
+        sendJson(400, ['error' => 'Image invalid or exceeds 5 MB']);
+    }
+    $fileName = 'img-' . round(microtime(true) * 1000) . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+    if (@file_put_contents($MEDIA_DIR . '/' . $fileName, $bytes, LOCK_EX) === false) {
+        sendJson(500, ['error' => 'Could not write image file to uploads/media/']);
+    }
+    sendJson(201, ['ok' => true, 'localOnly' => false, 'url' => '/api/media/' . $fileName]);
+}
+
+if (strpos($pathname, '/api/media/') === 0 && $method === 'GET') {
+    $fileName = basename(urldecode(substr($pathname, strlen('/api/media/'))));
+    $filePath = $MEDIA_DIR . '/' . $fileName;
+    if ($fileName === '' || !is_file($filePath)) {
+        http_response_code(404);
+        echo 'Media not found';
+        exit;
+    }
+    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+    $mimes = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg'];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Cache-Control: public, max-age=86400');
+    header('Content-Length: ' . filesize($filePath));
+    readfile($filePath);
+    exit;
 }
 
 // --- Inquiries Endpoints (Shared Across All Devices) ---
@@ -361,9 +405,14 @@ if ($pathname === '/api/inquiries' && $method === 'GET') {
     sendJson(200, ['ok' => true, 'localOnly' => false, 'inquiries' => is_array($list) ? $list : []]);
 }
 
-if (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE') {
+if (($pathname === '/api/inquiries/delete' && $method === 'POST') || (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    $targetId = urldecode(substr($pathname, strlen('/api/inquiries/')));
+    if ($method === 'POST') {
+        $b = readRequestJson();
+        $targetId = trim((string)($b['id'] ?? ''));
+    } else {
+        $targetId = urldecode(substr($pathname, strlen('/api/inquiries/')));
+    }
     $list = loadJsonFile($INQUIRIES_FILE, []);
     if (!is_array($list)) $list = [];
     $next = [];
@@ -381,7 +430,7 @@ if (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE') {
     sendJson(200, ['ok' => true]);
 }
 
-if ($pathname === '/api/inquiries' && $method === 'DELETE') {
+if (($pathname === '/api/inquiries/clear' && $method === 'POST') || ($pathname === '/api/inquiries' && $method === 'DELETE')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
     $list = loadJsonFile($INQUIRIES_FILE, []);
     if (is_array($list)) {
@@ -424,3 +473,4 @@ if (strpos($pathname, '/api/attachments/') === 0 && $method === 'GET') {
 }
 
 sendJson(404, ['error' => 'API route not found']);
+

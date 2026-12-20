@@ -122,8 +122,8 @@
       var msgText =
         typeof customMessage === 'string' && customMessage
           ? customMessage
-          : 'Changes saved. The customer website has been updated.';
-      View.showStatus(msgText, Boolean(opts.isWarning));
+          : 'Changes saved to server — live across all devices.';
+      View.showStatus('Saving changes to server...', false);
       SiteModel.saveToServer(draft)
         .then(function (res) {
           if (res && res.localOnly) {
@@ -131,6 +131,8 @@
               'Saved in this browser only (stateless host has no database). Deploy on Hostinger (PHP) or Node.js for cross-device sync.',
               true
             );
+          } else {
+            View.showStatus(msgText, Boolean(opts.isWarning));
           }
         })
         .catch(function (err) {
@@ -168,6 +170,16 @@
     global.URL.revokeObjectURL(url);
   }
 
+  function persistUploadedImage(dataUrl, callback) {
+    SiteModel.uploadMediaToServer(dataUrl)
+      .then(function (url) {
+        callback(url || dataUrl);
+      })
+      .catch(function () {
+        callback(dataUrl);
+      });
+  }
+
   function bindSectionPhotoControls(inputId, previewId, pickerId, fileId, clearId, resetId, emptyMsg, savedMsg, getter, setter, defaultFn) {
     $(inputId).addEventListener('input', function (e) {
       View.renderThumbBox($(previewId), e.target.value, emptyMsg);
@@ -181,11 +193,13 @@
     $(fileId).addEventListener('change', function (e) {
       var inputEl = e.target;
       View.readAndCompressImage(inputEl.files[0], 680, function (dataUrl) {
-        $(inputId).value = dataUrl;
-        setter(dataUrl);
-        View.renderThumbBox($(previewId), dataUrl, emptyMsg);
-        inputEl.value = '';
-        saveAllChanges(savedMsg);
+        persistUploadedImage(dataUrl, function (finalUrl) {
+          $(inputId).value = finalUrl;
+          setter(finalUrl);
+          View.renderThumbBox($(previewId), finalUrl, emptyMsg);
+          inputEl.value = '';
+          saveAllChanges(savedMsg);
+        });
       });
     });
     $(clearId).addEventListener('click', function () {
@@ -270,11 +284,13 @@
     $('gLogoFile').addEventListener('change', function (e) {
       var inputEl = e.target;
       View.readAndCompressImage(inputEl.files[0], 480, function (dataUrl) {
-        $('gLogoUrl').value = dataUrl;
-        $('gLogoPreview').src = dataUrl;
-        draft.company.logo = dataUrl;
-        inputEl.value = '';
-        saveAllChanges('Logo uploaded and saved to website.');
+        persistUploadedImage(dataUrl, function (finalUrl) {
+          $('gLogoUrl').value = finalUrl;
+          $('gLogoPreview').src = finalUrl;
+          draft.company.logo = finalUrl;
+          inputEl.value = '';
+          saveAllChanges('Logo uploaded and saved to website.');
+        });
       });
     });
     $('resetLogoBtn').addEventListener('click', function () {
@@ -496,12 +512,14 @@
         var cIdx = Number(target.getAttribute('data-cat-upload'));
         var catFileInput = target;
         View.readAndCompressImage(catFileInput.files[0], 680, function (dataUrl) {
-          if (draft.categories[cIdx]) {
-            draft.categories[cIdx].image = dataUrl;
-            catFileInput.value = '';
-            View.renderCategoryTree(draft, inquiries, ui);
-            saveAllChanges('Category photo uploaded and saved to website.', { skipPhotoValidation: true });
-          }
+          persistUploadedImage(dataUrl, function (finalUrl) {
+            if (draft.categories[cIdx]) {
+              draft.categories[cIdx].image = finalUrl;
+              catFileInput.value = '';
+              View.renderCategoryTree(draft, inquiries, ui);
+              saveAllChanges('Category photo uploaded and saved to website.', { skipPhotoValidation: true });
+            }
+          });
         });
         return;
       }
@@ -547,17 +565,19 @@
           }
           var prodObj = draft.products[uIdx];
           if (prodObj) {
-            prodObj.images = ProductModel.normalizeImages(prodObj);
-            prodObj.images[usIdx] = dataUrl;
-            prodObj.image = prodObj.images.find(Boolean) || '';
-            ui.photoTouchedProdIds[prodObj.id] = true;
-            var cnt = ProductModel.countPhotos(prodObj);
-            View.renderProducts(draft, inquiries, ui);
-            var msg =
-              cnt < ProductModel.MIN_PHOTOS
-                ? 'Photo saved (' + cnt + '/' + ProductModel.MAX_PHOTOS + '). Upload at least ' + (ProductModel.MIN_PHOTOS - cnt) + ' more photo(s) to meet the 3-photo minimum.'
-                : 'Photo saved (' + cnt + '/' + ProductModel.MAX_PHOTOS + ' photos).';
-            saveAllChanges(msg, { skipPhotoValidation: true });
+            persistUploadedImage(dataUrl, function (finalUrl) {
+              prodObj.images = ProductModel.normalizeImages(prodObj);
+              prodObj.images[usIdx] = finalUrl;
+              prodObj.image = prodObj.images.find(Boolean) || '';
+              ui.photoTouchedProdIds[prodObj.id] = true;
+              var cnt = ProductModel.countPhotos(prodObj);
+              View.renderProducts(draft, inquiries, ui);
+              var msg =
+                cnt < ProductModel.MIN_PHOTOS
+                  ? 'Photo saved (' + cnt + '/' + ProductModel.MAX_PHOTOS + '). Upload at least ' + (ProductModel.MIN_PHOTOS - cnt) + ' more photo(s) to meet the 3-photo minimum.'
+                  : 'Photo saved (' + cnt + '/' + ProductModel.MAX_PHOTOS + ' photos).';
+              saveAllChanges(msg, { skipPhotoValidation: true });
+            });
           }
         });
         return;
@@ -588,12 +608,13 @@
         var doneCount = 0;
         batch.forEach(function (file, bi) {
           View.readAndCompressImage(file, 680, function (dataUrl) {
-            currentImgs[targetIndices[bi]] = dataUrl;
-            doneCount += 1;
-            if (doneCount !== batch.length) return;
-            multiInput.value = '';
+            persistUploadedImage(dataUrl, function (finalUrl) {
+              currentImgs[targetIndices[bi]] = finalUrl;
+              doneCount += 1;
+              if (doneCount !== batch.length) return;
+              multiInput.value = '';
 
-            if (isModalMulti) {
+              if (isModalMulti) {
               ui.newProdImages = currentImgs;
               View.refreshModalPhotoSlots(ui.newProdImages);
               var mTotal = ProductModel.countValidSlots(ui.newProdImages);
@@ -631,6 +652,7 @@
             } else {
               saveAllChanges('Uploaded ' + totalNow + '/' + ProductModel.MAX_PHOTOS + ' photos and saved to website.', { skipPhotoValidation: true });
             }
+            });
           });
         });
         return;

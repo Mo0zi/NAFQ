@@ -2110,7 +2110,7 @@
         return Promise.resolve({ ok: false, data: SiteModel.get() });
       }
       return global
-        .fetch('/api/site', { credentials: 'same-origin', cache: 'no-store' })
+        .fetch('/api/site?_=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
@@ -2134,7 +2134,7 @@
       }
       return global
         .fetch('/api/site', {
-          method: 'PUT',
+          method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: normalized })
@@ -2163,10 +2163,32 @@
         return Promise.resolve({ ok: true, data: def });
       }
       return global
-        .fetch('/api/site', { method: 'DELETE', credentials: 'same-origin' })
+        .fetch('/api/site/reset', { method: 'POST', credentials: 'same-origin' })
         .then(function (res) {
           if (!res.ok) throw new Error('Reset failed');
           return { ok: true, data: def };
+        });
+    },
+    uploadMediaToServer: function (dataUrl) {
+      if (!dataUrl || !global.fetch || (global.location && global.location.protocol === 'file:')) {
+        return Promise.resolve(dataUrl);
+      }
+      return global
+        .fetch('/api/media', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl: dataUrl })
+        })
+        .then(function (res) {
+          if (!res.ok) return dataUrl;
+          return res.json().then(function (json) {
+            if (json && !json.localOnly && json.url) return json.url;
+            return dataUrl;
+          });
+        })
+        .catch(function () {
+          return dataUrl;
         });
     },
     escapeHtml: escapeHtml,

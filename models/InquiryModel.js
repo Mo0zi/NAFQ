@@ -89,7 +89,7 @@
         return Promise.resolve(InquiryModel.getAll());
       }
       return global
-        .fetch('/api/inquiries', { credentials: 'same-origin', cache: 'no-store' })
+        .fetch('/api/inquiries?_=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();
@@ -110,9 +110,11 @@
         return Promise.resolve(localNext);
       }
       return global
-        .fetch('/api/inquiries/' + encodeURIComponent(id), {
-          method: 'DELETE',
-          credentials: 'same-origin'
+        .fetch('/api/inquiries/delete', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: id })
         })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -126,7 +128,7 @@
         return Promise.resolve([]);
       }
       return global
-        .fetch('/api/inquiries', { method: 'DELETE', credentials: 'same-origin' })
+        .fetch('/api/inquiries/clear', { method: 'POST', credentials: 'same-origin' })
         .then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return [];

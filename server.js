@@ -22,11 +22,13 @@ var HOST = process.env.HOST || '0.0.0.0';
 
 var DATA_DIR = path.join(ROOT, 'data');
 var UPLOADS_DIR = path.join(ROOT, 'uploads', 'techpacks');
+var MEDIA_DIR = path.join(ROOT, 'uploads', 'media');
 var DB_PATH = path.join(DATA_DIR, 'nafq.sqlite');
 var SECRET_PATH = path.join(DATA_DIR, '.session_secret');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 var SESSION_SECRET = (function loadOrCreateSecret() {
   if (process.env.NAFQ_SESSION_SECRET) return process.env.NAFQ_SESSION_SECRET;
@@ -407,10 +409,51 @@ function handleApi(req, res, parsedUrl) {
       });
   }
 
-  if (pathname === '/api/site' && method === 'DELETE') {
+  if ((pathname === '/api/site' && method === 'DELETE') || (pathname === '/api/site/reset' && method === 'POST')) {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     db.prepare('DELETE FROM site_config WHERE id = 1').run();
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/media' && method === 'POST') {
+    if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
+    return readJsonBody(req, 8 * 1024 * 1024)
+      .then(function (body) {
+        var rawUrl = String((body && body.dataUrl) || '');
+        var commaIdx = rawUrl.indexOf(',');
+        if (rawUrl.indexOf('data:image/') !== 0 || commaIdx === -1) {
+          return sendJson(res, 400, { error: 'Invalid image payload' });
+        }
+        var meta = rawUrl.slice(0, commaIdx).toLowerCase();
+        var ext = meta.indexOf('image/webp') !== -1 ? '.webp' : meta.indexOf('image/png') !== -1 ? '.png' : '.jpg';
+        var buf = Buffer.from(rawUrl.slice(commaIdx + 1), 'base64');
+        if (buf.length > 5 * 1024 * 1024) {
+          return sendJson(res, 400, { error: 'Image exceeds 5 MB limit' });
+        }
+        var fileName = 'img-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex') + ext;
+        fs.writeFileSync(path.join(MEDIA_DIR, fileName), buf);
+        return sendJson(res, 201, { ok: true, localOnly: false, url: '/api/media/' + fileName });
+      })
+      .catch(function (err) {
+        return sendJson(res, 400, { error: err.message });
+      });
+  }
+
+  if (pathname.indexOf('/api/media/') === 0 && method === 'GET') {
+    var mFile = path.basename(decodeURIComponent(pathname.slice('/api/media/'.length)));
+    var mPath = path.join(MEDIA_DIR, mFile);
+    if (!mFile || !mPath.startsWith(MEDIA_DIR + path.sep) || !fs.existsSync(mPath)) {
+      res.writeHead(404);
+      res.end('Media not found');
+      return;
+    }
+    var mExt = path.extname(mPath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[mExt] || 'application/octet-stream',
+      'Cache-Control': 'public, max-age=86400'
+    });
+    fs.createReadStream(mPath).pipe(res);
+    return;
   }
 
   // --- Inquiries Endpoints ---
@@ -521,6 +564,23 @@ function handleApi(req, res, parsedUrl) {
     return sendJson(res, 200, { ok: true, inquiries: mapped });
   }
 
+  if (pathname === '/api/inquiries/delete' && method === 'POST') {
+    if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
+    return readJsonBody(req, 16 * 1024)
+      .then(function (body) {
+        var targetId = String((body && body.id) || '');
+        var existing = db.prepare('SELECT attachment_file FROM inquiries WHERE id = ?').get(targetId);
+        if (existing && existing.attachment_file) {
+          try { fs.unlinkSync(path.join(UPLOADS_DIR, path.basename(existing.attachment_file))); } catch (e) {}
+        }
+        db.prepare('DELETE FROM inquiries WHERE id = ?').run(targetId);
+        return sendJson(res, 200, { ok: true });
+      })
+      .catch(function (err) {
+        return sendJson(res, 400, { error: err.message });
+      });
+  }
+
   if (pathname.indexOf('/api/inquiries/') === 0 && method === 'DELETE') {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     var targetId = decodeURIComponent(pathname.slice('/api/inquiries/'.length));
@@ -534,7 +594,7 @@ function handleApi(req, res, parsedUrl) {
     return sendJson(res, 200, { ok: true });
   }
 
-  if (pathname === '/api/inquiries' && method === 'DELETE') {
+  if ((pathname === '/api/inquiries/clear' && method === 'POST') || (pathname === '/api/inquiries' && method === 'DELETE')) {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     var allFiles = db.prepare('SELECT attachment_file FROM inquiries WHERE attachment_file != ""').all();
     allFiles.forEach(function (r) {

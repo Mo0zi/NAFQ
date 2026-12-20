@@ -28,15 +28,19 @@
   RewriteRule ^customer/leather-small-goods/?$ customer/category.html?id=cat-slg [L,QSA]
 </IfModule>
 
+<IfModule mod_setenvif.c>
+  SetEnvIf Request_URI "^/(NAFQADMIN|nafqadmin)" IS_ADMIN=1
+  SetEnvIf Request_URI "^/api/" IS_API=1
+</IfModule>
+
 <IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow" env=IS_ADMIN
+  Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0" env=IS_ADMIN
+  Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0" env=IS_API
+  Header set X-LiteSpeed-Cache-Control "no-cache" env=IS_API
+
   <FilesMatch "\.(html|htm)$">
     Header set Cache-Control "no-cache, must-revalidate"
-  </FilesMatch>
-  <FilesMatch "^(index\.html|styles\.css)$">
-    <If "%{REQUEST_URI} =~ m#^/(NAFQADMIN|nafqadmin)#i">
-      Header set X-Robots-Tag "noindex, nofollow"
-      Header set Cache-Control "no-store, no-cache, must-revalidate"
-    </If>
   </FilesMatch>
   <FilesMatch "\.(webp|jpg|jpeg|png|svg)$">
     Header set Cache-Control "public, max-age=86400"
