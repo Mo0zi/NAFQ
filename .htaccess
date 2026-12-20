@@ -1,0 +1,44 @@
+# NAFQ Industries — Hostinger Apache / LiteSpeed Rules
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Block direct access to internal data, uploads, node server, vercel files, and git metadata
+  RewriteRule ^(data|uploads|\.git)(/|$) - [F,L]
+  RewriteRule ^(server\.js|vercel\.json|\.gitignore|api/index\.js)$ - [F,L]
+  RewriteRule ^admin(/.*)?$ - [R=404,L]
+
+  # Route all /api/* requests to Hostinger PHP backend
+  RewriteCond %{REQUEST_URI} !/api/index\.php$
+  RewriteRule ^api/.*$ api/index.php [L,QSA]
+
+  # Support both /nafqadmin and /NAFQADMIN cleanly
+  RewriteRule ^nafqadmin/?$ NAFQADMIN/index.html [L]
+  RewriteRule ^NAFQADMIN/?$ NAFQADMIN/index.html [L]
+
+  # Clean SEO Category URLs
+  RewriteRule ^customer/leather-jackets/?$ customer/category.html?id=cat-jackets [L,QSA]
+  RewriteRule ^customer/leather-bags/?$ customer/category.html?id=cat-bags [L,QSA]
+  RewriteRule ^customer/leather-wallets/?$ customer/category.html?id=cat-wallets [L,QSA]
+  RewriteRule ^customer/leather-belts/?$ customer/category.html?id=cat-belts [L,QSA]
+  RewriteRule ^customer/leather-gloves/?$ customer/category.html?id=cat-gloves [L,QSA]
+  RewriteRule ^customer/leather-vests/?$ customer/category.html?id=cat-vests [L,QSA]
+  RewriteRule ^customer/leather-trousers/?$ customer/category.html?id=cat-trousers [L,QSA]
+  RewriteRule ^customer/leather-skirts-dresses/?$ customer/category.html?id=cat-skirts [L,QSA]
+  RewriteRule ^customer/leather-accessories/?$ customer/category.html?id=cat-acc [L,QSA]
+  RewriteRule ^customer/leather-small-goods/?$ customer/category.html?id=cat-slg [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|htm)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "^(index\.html|styles\.css)$">
+    <If "%{REQUEST_URI} =~ m#^/(NAFQADMIN|nafqadmin)#i">
+      Header set X-Robots-Tag "noindex, nofollow"
+      Header set Cache-Control "no-store, no-cache, must-revalidate"
+    </If>
+  </FilesMatch>
+  <FilesMatch "\.(webp|jpg|jpeg|png|svg)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>

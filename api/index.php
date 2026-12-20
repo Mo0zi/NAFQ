@@ -1,0 +1,426 @@
+<?php
+/**
+ * NAFQ Industries — Hostinger PHP Backend Adapter (/api/*)
+ * Zero external dependencies (compatible with PHP 7.4 – 8.4 on Apache / LiteSpeed).
+ *
+ * Stores shared cross-device configuration, buyer inquiries, tech-pack attachments,
+ * and Admin credentials on the server inside protected data/ and uploads/ folders.
+ */
+declare(strict_types=1);
+
+$ROOT = dirname(__DIR__);
+$DATA_DIR = $ROOT . '/data';
+$UPLOADS_DIR = $ROOT . '/uploads/techpacks';
+$SITE_FILE = $DATA_DIR . '/site_config.json';
+$INQUIRIES_FILE = $DATA_DIR . '/inquiries.json';
+$AUTH_FILE = $DATA_DIR . '/admin_auth.json';
+$SECRET_FILE = $DATA_DIR . '/.session_secret';
+$COOKIE_NAME = 'nafq_admin_session';
+$SESSION_TTL = 12 * 60 * 60;
+
+if (!is_dir($DATA_DIR)) {
+    @mkdir($DATA_DIR, 0750, true);
+}
+if (!is_dir($UPLOADS_DIR)) {
+    @mkdir($UPLOADS_DIR, 0750, true);
+}
+
+// Defense-in-depth .htaccess blocks direct web access to data/ and uploads/
+foreach ([$DATA_DIR . '/.htaccess', $ROOT . '/uploads/.htaccess'] as $denyFile) {
+    if (!file_exists($denyFile)) {
+        @file_put_contents(
+            $denyFile,
+            "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n"
+        );
+    }
+}
+
+function sendJson(int $status, array $payload): void {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('X-LiteSpeed-Cache-Control: no-cache');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function isHttpsRequest(): bool {
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
+    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') return true;
+    return isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443;
+}
+
+function getSessionSecret(string $secretFile): string {
+    $envSecret = getenv('NAFQ_SESSION_SECRET');
+    if ($envSecret) return $envSecret;
+    if (file_exists($secretFile)) {
+        $saved = trim((string)@file_get_contents($secretFile));
+        if ($saved !== '') return $saved;
+    }
+    $secret = bin2hex(random_bytes(32));
+    @file_put_contents($secretFile, $secret, LOCK_EX);
+    @chmod($secretFile, 0600);
+    return $secret;
+}
+
+function base64UrlEncode(string $data): string {
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+function base64UrlDecode(string $data): string {
+    $pad = 4 - (strlen($data) % 4 ?: 4);
+    if ($pad < 4) $data .= str_repeat('=', $pad);
+    return (string)base64_decode(strtr($data, '-_', '+/'));
+}
+
+function setAuthCookie(string $cookieName, string $value, int $ttl): void {
+    setcookie($cookieName, $value, [
+        'expires' => $ttl > 0 ? time() + $ttl : time() - 3600,
+        'path' => '/',
+        'secure' => isHttpsRequest(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function signSession(string $username, string $secret, int $ttl): string {
+    $payload = base64UrlEncode((string)json_encode([
+        'u' => $username,
+        'exp' => (time() + $ttl) * 1000,
+    ]));
+    $sig = base64UrlEncode(hash_hmac('sha256', $payload, $secret, true));
+    return $payload . '.' . $sig;
+}
+
+function verifySession(string $cookieName, string $secret): ?array {
+    $token = $_COOKIE[$cookieName] ?? '';
+    if (!$token || strpos($token, '.') === false) return null;
+    [$payload, $sig] = explode('.', $token, 2);
+    $expected = base64UrlEncode(hash_hmac('sha256', $payload, $secret, true));
+    if (!hash_equals($expected, $sig)) return null;
+    $data = json_decode(base64UrlDecode($payload), true);
+    if (!is_array($data) || empty($data['u']) || empty($data['exp'])) return null;
+    if ((microtime(true) * 1000) > (float)$data['exp']) return null;
+    return $data;
+}
+
+function loadJsonFile(string $path, $fallback = null) {
+    if (!file_exists($path)) return $fallback;
+    $raw = @file_get_contents($path);
+    if ($raw === false || $raw === '') return $fallback;
+    $decoded = json_decode($raw, true);
+    return json_last_error() === JSON_ERROR_NONE ? $decoded : $fallback;
+}
+
+function saveJsonFile(string $path, $data): bool {
+    $encoded = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($encoded === false) return false;
+    return file_put_contents($path, $encoded, LOCK_EX) !== false;
+}
+
+function ensureAdminAuth(string $authFile): array {
+    $existing = loadJsonFile($authFile, null);
+    if (is_array($existing) && !empty($existing['username']) && !empty($existing['passwordHash'])) {
+        return $existing;
+    }
+    $username = trim((string)(getenv('NAFQ_ADMIN_USER') ?: 'admin')) ?: 'admin';
+    $envPass = getenv('NAFQ_ADMIN_PASSWORD');
+    $initialPass = ($envPass !== false && $envPass !== '') ? (string)$envPass : 'nafq-admin-2026';
+    $record = [
+        'username' => $username,
+        'passwordHash' => password_hash($initialPass, PASSWORD_DEFAULT),
+        'mustChangePassword' => ($envPass === false || $envPass === ''),
+        'updatedAt' => gmdate('c'),
+    ];
+    saveJsonFile($authFile, $record);
+    return $record;
+}
+
+function readRequestJson(): array {
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') return [];
+    $decoded = json_decode($raw, true);
+    if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+        sendJson(400, ['error' => 'Invalid JSON body']);
+    }
+    return $decoded;
+}
+
+function notifyWebhook(?array $site, array $inquiry): void {
+    $webhookUrl = getenv('NAFQ_INQUIRY_WEBHOOK') ?: ($site['contact']['webhookUrl'] ?? '');
+    $webhookUrl = trim((string)$webhookUrl);
+    if ($webhookUrl === '' || !preg_match('#^https?://#i', $webhookUrl)) return;
+    $body = json_encode(['event' => 'nafq_b2b_inquiry', 'inquiry' => $inquiry]);
+    if (function_exists('curl_init')) {
+        $ch = curl_init($webhookUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 3,
+        ]);
+        @curl_exec($ch);
+        @curl_close($ch);
+    } else {
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/json\r\n",
+                'content' => $body,
+                'timeout' => 3,
+                'ignore_errors' => true,
+            ],
+        ]);
+        @file_get_contents($webhookUrl, false, $ctx);
+    }
+}
+
+$secret = getSessionSecret($SECRET_FILE);
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$rawUri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+$pathname = parse_url($rawUri, PHP_URL_PATH) ?: '/';
+$apiPos = strpos($pathname, '/api/');
+if ($apiPos !== false) {
+    $pathname = substr($pathname, $apiPos);
+}
+$session = verifySession($COOKIE_NAME, $secret);
+
+// --- Health Check ---
+if ($pathname === '/api/health' && $method === 'GET') {
+    sendJson(200, ['ok' => true, 'runtime' => 'php']);
+}
+
+// --- Auth Endpoints ---
+if ($pathname === '/api/auth/me' && $method === 'GET') {
+    if (!$session) {
+        sendJson(200, ['authenticated' => false]);
+    }
+    $auth = ensureAdminAuth($AUTH_FILE);
+    sendJson(200, [
+        'authenticated' => true,
+        'username' => $auth['username'],
+        'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
+        'runtime' => 'php',
+    ]);
+}
+
+if ($pathname === '/api/auth/login' && $method === 'POST') {
+    $body = readRequestJson();
+    $username = trim((string)($body['username'] ?? ''));
+    $password = (string)($body['password'] ?? '');
+    $auth = ensureAdminAuth($AUTH_FILE);
+
+    if (!hash_equals($auth['username'], $username) || !password_verify($password, $auth['passwordHash'])) {
+        sendJson(401, ['error' => 'Invalid username or password']);
+    }
+
+    $token = signSession($auth['username'], $secret, $SESSION_TTL);
+    setAuthCookie($COOKIE_NAME, $token, $SESSION_TTL);
+    sendJson(200, [
+        'ok' => true,
+        'username' => $auth['username'],
+        'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
+        'runtime' => 'php',
+    ]);
+}
+
+if ($pathname === '/api/auth/logout' && $method === 'POST') {
+    setAuthCookie($COOKIE_NAME, '', 0);
+    sendJson(200, ['ok' => true]);
+}
+
+if ($pathname === '/api/auth/password' && $method === 'POST') {
+    if (!$session) sendJson(401, ['error' => 'Authentication required']);
+    $body = readRequestJson();
+    $currentPassword = (string)($body['currentPassword'] ?? '');
+    $newPassword = (string)($body['newPassword'] ?? '');
+    $newUsername = trim((string)($body['newUsername'] ?? ''));
+    if (strlen($newPassword) < 8) {
+        sendJson(400, ['error' => 'New password must be at least 8 characters']);
+    }
+    $auth = ensureAdminAuth($AUTH_FILE);
+    if (!password_verify($currentPassword, $auth['passwordHash'])) {
+        sendJson(401, ['error' => 'Current password is incorrect']);
+    }
+    $finalUser = $newUsername !== '' ? $newUsername : $auth['username'];
+    $updatedAuth = [
+        'username' => $finalUser,
+        'passwordHash' => password_hash($newPassword, PASSWORD_DEFAULT),
+        'mustChangePassword' => false,
+        'updatedAt' => gmdate('c'),
+    ];
+    if (!saveJsonFile($AUTH_FILE, $updatedAuth)) {
+        sendJson(500, ['error' => 'Could not write admin_auth.json — check directory permissions']);
+    }
+    $token = signSession($finalUser, $secret, $SESSION_TTL);
+    setAuthCookie($COOKIE_NAME, $token, $SESSION_TTL);
+    sendJson(200, ['ok' => true, 'username' => $finalUser]);
+}
+
+// --- Site Config Endpoints (Shared Across All Devices) ---
+if ($pathname === '/api/site' && $method === 'GET') {
+    $site = loadJsonFile($SITE_FILE, null);
+    sendJson(200, [
+        'ok' => true,
+        'initialized' => is_array($site),
+        'localOnly' => false,
+        'data' => is_array($site) ? $site : null,
+    ]);
+}
+
+if ($pathname === '/api/site' && ($method === 'PUT' || $method === 'POST')) {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $body = readRequestJson();
+    $siteObj = (isset($body['data']) && is_array($body['data'])) ? $body['data'] : $body;
+    if (!is_array($siteObj) || empty($siteObj)) {
+        sendJson(400, ['error' => 'Invalid site payload']);
+    }
+    if (!saveJsonFile($SITE_FILE, $siteObj)) {
+        sendJson(500, ['error' => 'Could not save site_config.json — check data/ permissions']);
+    }
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'updatedAt' => gmdate('c')]);
+}
+
+if ($pathname === '/api/site' && $method === 'DELETE') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    if (file_exists($SITE_FILE)) {
+        @unlink($SITE_FILE);
+    }
+    sendJson(200, ['ok' => true]);
+}
+
+// --- Inquiries Endpoints (Shared Across All Devices) ---
+if ($pathname === '/api/inquiries' && $method === 'POST') {
+    $body = readRequestJson();
+    $name = trim((string)($body['name'] ?? ''));
+    $email = trim((string)($body['email'] ?? ''));
+    if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        sendJson(400, ['error' => 'Valid name and business email are required']);
+    }
+
+    $allowedExt = ['pdf' => true, 'png' => true, 'jpg' => true, 'jpeg' => true, 'webp' => true, 'svg' => true, 'ai' => true, 'eps' => true, 'zip' => true];
+    $attachmentName = '';
+    $attachmentFile = '';
+
+    if (!empty($body['attachment']) && is_array($body['attachment']) && !empty($body['attachment']['dataUrl']) && !empty($body['attachment']['name'])) {
+        $origName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string)$body['attachment']['name']));
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!isset($allowedExt[$ext])) {
+            sendJson(400, ['error' => 'Unsupported attachment file type']);
+        }
+        $rawUrl = (string)$body['attachment']['dataUrl'];
+        $commaPos = strpos($rawUrl, ',');
+        if ($commaPos === false) {
+            sendJson(400, ['error' => 'Invalid attachment payload']);
+        }
+        $decodedBytes = base64_decode(substr($rawUrl, $commaPos + 1), true);
+        if ($decodedBytes === false || strlen($decodedBytes) > 5 * 1024 * 1024) {
+            sendJson(400, ['error' => 'Attachment invalid or exceeds 5 MB limit']);
+        }
+        $attachmentFile = 'tp-' . round(microtime(true) * 1000) . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $attachmentName = $origName;
+        if (@file_put_contents($UPLOADS_DIR . '/' . $attachmentFile, $decodedBytes, LOCK_EX) === false) {
+            sendJson(500, ['error' => 'Could not save uploaded attachment']);
+        }
+    }
+
+    $record = [
+        'id' => 'inq-' . round(microtime(true) * 1000) . '-' . bin2hex(random_bytes(3)),
+        'name' => $name,
+        'company' => trim((string)($body['company'] ?? '')),
+        'email' => $email,
+        'phone' => trim((string)($body['phone'] ?? '')),
+        'country' => trim((string)($body['country'] ?? '')),
+        'product' => trim((string)($body['product'] ?? '')),
+        'quantity' => trim((string)($body['quantity'] ?? '')),
+        'message' => trim((string)($body['message'] ?? '')),
+        'attachmentName' => $attachmentName,
+        'attachmentFile' => $attachmentFile,
+        'createdAt' => gmdate('c'),
+        'dateLabel' => gmdate('M j, Y, H:i') . ' UTC',
+    ];
+
+    $list = loadJsonFile($INQUIRIES_FILE, []);
+    if (!is_array($list)) $list = [];
+    array_unshift($list, $record);
+    if (!saveJsonFile($INQUIRIES_FILE, $list)) {
+        sendJson(500, ['error' => 'Could not save inquiry to server']);
+    }
+
+    $site = loadJsonFile($SITE_FILE, null);
+    notifyWebhook(is_array($site) ? $site : null, $record);
+    sendJson(201, ['ok' => true, 'localOnly' => false, 'inquiry' => $record]);
+}
+
+if ($pathname === '/api/inquiries' && $method === 'GET') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $list = loadJsonFile($INQUIRIES_FILE, []);
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'inquiries' => is_array($list) ? $list : []]);
+}
+
+if (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $targetId = urldecode(substr($pathname, strlen('/api/inquiries/')));
+    $list = loadJsonFile($INQUIRIES_FILE, []);
+    if (!is_array($list)) $list = [];
+    $next = [];
+    foreach ($list as $item) {
+        if (($item['id'] ?? '') === $targetId) {
+            if (!empty($item['attachmentFile'])) {
+                $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
+                if (file_exists($f)) @unlink($f);
+            }
+            continue;
+        }
+        $next[] = $item;
+    }
+    saveJsonFile($INQUIRIES_FILE, $next);
+    sendJson(200, ['ok' => true]);
+}
+
+if ($pathname === '/api/inquiries' && $method === 'DELETE') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $list = loadJsonFile($INQUIRIES_FILE, []);
+    if (is_array($list)) {
+        foreach ($list as $item) {
+            if (!empty($item['attachmentFile'])) {
+                $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
+                if (file_exists($f)) @unlink($f);
+            }
+        }
+    }
+    saveJsonFile($INQUIRIES_FILE, []);
+    sendJson(200, ['ok' => true]);
+}
+
+if (strpos($pathname, '/api/attachments/') === 0 && $method === 'GET') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $fileName = basename(urldecode(substr($pathname, strlen('/api/attachments/'))));
+    $filePath = $UPLOADS_DIR . '/' . $fileName;
+    if ($fileName === '' || !is_file($filePath)) {
+        http_response_code(404);
+        echo 'Attachment not found';
+        exit;
+    }
+    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+    $mimes = [
+        'pdf' => 'application/pdf',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'svg' => 'image/svg+xml',
+        'zip' => 'application/zip',
+    ];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Content-Disposition: attachment; filename="' . str_replace('"', '', $fileName) . '"');
+    header('Cache-Control: no-store');
+    header('Content-Length: ' . filesize($filePath));
+    readfile($filePath);
+    exit;
+}
+
+sendJson(404, ['error' => 'API route not found']);

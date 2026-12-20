@@ -124,13 +124,22 @@
           ? customMessage
           : 'Changes saved. The customer website has been updated.';
       View.showStatus(msgText, Boolean(opts.isWarning));
-      SiteModel.saveToServer(draft).catch(function (err) {
-        if (err && err.status === 401) {
-          showAuthGate('Session expired. Please sign in again to save changes to the server.');
-        } else {
-          View.showStatus('Saved locally, but server sync failed: ' + (err && err.message ? err.message : 'Network error'), true);
-        }
-      });
+      SiteModel.saveToServer(draft)
+        .then(function (res) {
+          if (res && res.localOnly) {
+            View.showStatus(
+              'Saved in this browser only (stateless host has no database). Deploy on Hostinger (PHP) or Node.js for cross-device sync.',
+              true
+            );
+          }
+        })
+        .catch(function (err) {
+          if (err && err.status === 401) {
+            showAuthGate('Session expired. Please sign in again to save changes to the server.');
+          } else {
+            View.showStatus('Saved locally, but server sync failed: ' + (err && err.message ? err.message : 'Network error'), true);
+          }
+        });
       return true;
     } catch (err) {
       console.error(err);

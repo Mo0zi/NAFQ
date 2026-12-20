@@ -83,6 +83,10 @@ nafq-industries-complete/
 
 ## Deployment Guide
 
+- **Hostinger Shared / Business / Cloud Hosting (Recommended — Zero Extra Setup, Cross-Device Sync Included):**
+  1. Upload all project files (or connect `https://github.com/Mo0zi/NAFQ` via Hostinger Git Deployment) into `public_html/`.
+  2. `.htaccess` and [api/index.php](api/index.php) run automatically on Hostinger Apache/LiteSpeed + PHP (`7.4–8.4`), storing shared site settings (`data/site_config.json`), buyer inquiries (`data/inquiries.json`), tech-pack uploads (`uploads/techpacks/`), and Admin login credentials (`data/admin_auth.json`) on the server so every edit in `/nafqadmin` syncs across **all browsers and devices**.
+  3. Open `https://yourdomain.com/nafqadmin`, sign in with `admin` / `nafq-admin-2026`, and immediately update your password under **General → Security & Admin Password**.
 - **Node.js Hosting (Render, Railway, Fly.io, DigitalOcean, VPS with Nginx/PM2):**
   Upload the complete `nafq-industries-complete/` folder and run `node server.js` (set `PORT`, `NAFQ_ADMIN_PASSWORD`, `NAFQ_SESSION_SECRET`, and optionally `NAFQ_INQUIRY_WEBHOOK` environment variables). Update `http://localhost:8000` in `robots.txt` and `sitemap.xml` to your real HTTPS domain.
 - **Security Checklist Before Going Live:**

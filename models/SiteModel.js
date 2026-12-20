@@ -2146,7 +2146,7 @@
               err.status = res.status;
               throw err;
             }
-            return { ok: true, data: normalized };
+            return { ok: true, localOnly: Boolean(json && json.localOnly), data: normalized };
           });
         });
     },
