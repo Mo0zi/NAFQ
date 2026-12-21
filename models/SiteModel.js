@@ -2116,15 +2116,16 @@
           return res.json();
         })
         .then(function (payload) {
+          var isLocalOnly = Boolean(payload && payload.localOnly);
           if (payload && payload.initialized && payload.data) {
             var normalized = mergeWithDefaults(payload.data);
             global.localStorage.setItem(SITE_STORAGE_KEY, JSON.stringify(normalized));
-            return { ok: true, updated: true, data: normalized };
+            return { ok: true, updated: true, localOnly: isLocalOnly, data: normalized };
           }
-          return { ok: true, updated: false, data: SiteModel.get() };
+          return { ok: true, updated: false, localOnly: isLocalOnly, data: SiteModel.get() };
         })
         .catch(function () {
-          return { ok: false, data: SiteModel.get() };
+          return { ok: false, localOnly: true, data: SiteModel.get() };
         });
     },
     saveToServer: function (data) {

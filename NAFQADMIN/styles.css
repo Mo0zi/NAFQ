@@ -1293,6 +1293,23 @@ details.advanced-specs > summary {
   font-size: 0.85rem;
 }
 
+.persistence-warning-banner {
+  border-color: #d9826c;
+  background: #fdf0ec;
+  color: #7c2411;
+}
+
+.auth-env-notice {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #d9826c;
+  background: #fdf0ec;
+  color: #7c2411;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 .inquiry-attachment {
   display: inline-flex;
   align-items: center;

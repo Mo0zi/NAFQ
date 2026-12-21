@@ -30,6 +30,7 @@
         <label for="authPassword">Password</label>
         <input type="password" id="authPassword" autocomplete="current-password" required>
       </div>
+      <div class="auth-env-notice" id="authEnvNotice" hidden></div>
       <div class="admin-modal-error" id="authErrorMsg" hidden></div>
       <button type="submit" class="btn btn-primary" id="authSubmitBtn" style="width:100%">Sign In to /NAFQADMIN</button>
       <div class="auth-back-row">
@@ -104,6 +105,10 @@
 
       <div class="security-warning-banner" id="defaultPassBanner" hidden>
         <strong>Security Reminder:</strong> You are signed in with the initial local password. Update your Admin password under <em>General &rarr; Security &amp; Password</em> before deploying live.
+      </div>
+
+      <div class="security-warning-banner persistence-warning-banner" id="localOnlyBanner" hidden>
+        <strong>Preview Mode (Not Synced Across Devices):</strong> This server has no database connected, so additions saved here appear in <strong>this browser only</strong> and will <strong>not</strong> list on other devices. Open <code>/nafqadmin</code> on your live Hostinger domain (from <code>nafq-hostinger-upload.zip</code>), or add <code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code> in Vercel Environment Variables.
       </div>
 
       <div class="toast-banner" id="statusBanner" role="status" aria-live="polite" hidden></div>

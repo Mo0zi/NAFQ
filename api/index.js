@@ -134,6 +134,50 @@ function readJsonBody(req, maxBytes) {
   });
 }
 
+var KV_URL = String(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
+var KV_TOKEN = String(process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '');
+var HAS_KV = Boolean(KV_URL && KV_TOKEN);
+var SITE_KV_KEY = 'nafq:site_config';
+var INQUIRIES_KV_KEY = 'nafq:inquiries';
+
+function kvCommand(commandArgs) {
+  if (!HAS_KV) return Promise.resolve(null);
+  return fetch(KV_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + KV_TOKEN,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(commandArgs)
+  }).then(function (res) {
+    if (!res.ok) {
+      throw new Error('KV store returned HTTP ' + res.status);
+    }
+    return res.json().then(function (json) {
+      return json ? json.result : null;
+    });
+  });
+}
+
+function kvGetJson(key, fallback) {
+  return kvCommand(['GET', key]).then(function (raw) {
+    if (!raw || typeof raw !== 'string') return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  });
+}
+
+function kvSetJson(key, value) {
+  return kvCommand(['SET', key, JSON.stringify(value)]);
+}
+
+function kvDel(key) {
+  return kvCommand(['DEL', key]);
+}
+
 function safeEqual(a, b) {
   var ba = Buffer.from(String(a || ''), 'utf8');
   var bb = Buffer.from(String(b || ''), 'utf8');
@@ -153,17 +197,28 @@ module.exports = function handler(req, res) {
     return;
   }
 
+  var runtimeLabel = HAS_KV ? 'vercel-kv' : 'vercel';
+
   if (pathname === '/api/health' && method === 'GET') {
-    return sendJson(res, 200, { ok: true, runtime: 'vercel' });
+    return sendJson(res, 200, { ok: true, runtime: runtimeLabel, persistent: HAS_KV, localOnly: !HAS_KV });
   }
 
   if (pathname === '/api/auth/me' && method === 'GET') {
-    if (!session) return sendJson(res, 200, { authenticated: false });
+    if (!session) {
+      return sendJson(res, 200, {
+        authenticated: false,
+        runtime: runtimeLabel,
+        persistent: HAS_KV,
+        localOnly: !HAS_KV
+      });
+    }
     return sendJson(res, 200, {
       authenticated: true,
       username: session.u,
       mustChangePassword: !process.env.NAFQ_ADMIN_PASSWORD,
-      runtime: 'vercel'
+      runtime: runtimeLabel,
+      persistent: HAS_KV,
+      localOnly: !HAS_KV
     });
   }
 
@@ -189,7 +244,9 @@ module.exports = function handler(req, res) {
             ok: true,
             username: ADMIN_USER,
             mustChangePassword: !process.env.NAFQ_ADMIN_PASSWORD,
-            runtime: 'vercel'
+            runtime: runtimeLabel,
+            persistent: HAS_KV,
+            localOnly: !HAS_KV
           },
           { 'Set-Cookie': COOKIE_NAME + '=' + token + cookieAttrs(req, 43200) }
         );
@@ -216,14 +273,60 @@ module.exports = function handler(req, res) {
   }
 
   if (pathname === '/api/site' && method === 'GET') {
-    return sendJson(res, 200, { ok: true, initialized: false, localOnly: true, data: null });
+    if (!HAS_KV) {
+      return sendJson(res, 200, { ok: true, initialized: false, localOnly: true, persistent: false, data: null });
+    }
+    return kvGetJson(SITE_KV_KEY, null)
+      .then(function (site) {
+        var valid = site && typeof site === 'object';
+        return sendJson(res, 200, {
+          ok: true,
+          initialized: Boolean(valid),
+          localOnly: false,
+          persistent: true,
+          data: valid ? site : null
+        });
+      })
+      .catch(function (err) {
+        return sendJson(res, 500, { error: err.message || 'Failed to read from Vercel KV store' });
+      });
   }
 
-  if (
-    (pathname === '/api/site' && (method === 'PUT' || method === 'POST' || method === 'DELETE')) ||
-    (pathname === '/api/site/reset' && method === 'POST') ||
-    (pathname === '/api/media' && method === 'POST')
-  ) {
+  if (pathname === '/api/site' && (method === 'PUT' || method === 'POST')) {
+    if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
+    if (!HAS_KV) {
+      return sendJson(res, 200, { ok: true, localOnly: true, persistent: false });
+    }
+    return readJsonBody(req, 8 * 1024 * 1024)
+      .then(function (body) {
+        var siteObj = body && body.data ? body.data : body;
+        if (!siteObj || typeof siteObj !== 'object') {
+          return sendJson(res, 400, { error: 'Invalid site payload' });
+        }
+        return kvSetJson(SITE_KV_KEY, siteObj).then(function () {
+          return sendJson(res, 200, { ok: true, localOnly: false, persistent: true, updatedAt: new Date().toISOString() });
+        });
+      })
+      .catch(function (err) {
+        return sendJson(res, 500, { error: err.message || 'Failed to save to Vercel KV store' });
+      });
+  }
+
+  if ((pathname === '/api/site' && method === 'DELETE') || (pathname === '/api/site/reset' && method === 'POST')) {
+    if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
+    if (!HAS_KV) {
+      return sendJson(res, 200, { ok: true, localOnly: true, persistent: false });
+    }
+    return kvDel(SITE_KV_KEY)
+      .then(function () {
+        return sendJson(res, 200, { ok: true, localOnly: false, persistent: true });
+      })
+      .catch(function (err) {
+        return sendJson(res, 500, { error: err.message });
+      });
+  }
+
+  if (pathname === '/api/media' && method === 'POST') {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
     return sendJson(res, 200, { ok: true, localOnly: true });
   }
@@ -257,19 +360,29 @@ module.exports = function handler(req, res) {
             minute: '2-digit'
           })
         };
-        var webhook = process.env.NAFQ_INQUIRY_WEBHOOK || '';
-        if (webhook && /^https?:\/\//i.test(webhook)) {
-          return fetch(webhook, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ event: 'nafq_b2b_inquiry', inquiry: record })
-          })
-            .catch(function () {})
-            .then(function () {
-              return sendJson(res, 201, { ok: true, localOnly: true, inquiry: record });
-            });
-        }
-        return sendJson(res, 201, { ok: true, localOnly: true, inquiry: record });
+        var savePromise = HAS_KV
+          ? kvGetJson(INQUIRIES_KV_KEY, []).then(function (list) {
+              var next = Array.isArray(list) ? list : [];
+              next.unshift(record);
+              return kvSetJson(INQUIRIES_KV_KEY, next);
+            })
+          : Promise.resolve();
+
+        return savePromise.then(function () {
+          var webhook = process.env.NAFQ_INQUIRY_WEBHOOK || '';
+          if (webhook && /^https?:\/\//i.test(webhook)) {
+            return fetch(webhook, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ event: 'nafq_b2b_inquiry', inquiry: record })
+            })
+              .catch(function () {})
+              .then(function () {
+                return sendJson(res, 201, { ok: true, localOnly: !HAS_KV, persistent: HAS_KV, inquiry: record });
+              });
+          }
+          return sendJson(res, 201, { ok: true, localOnly: !HAS_KV, persistent: HAS_KV, inquiry: record });
+        });
       })
       .catch(function (err) {
         return sendJson(res, 400, { error: err.message });
@@ -278,7 +391,17 @@ module.exports = function handler(req, res) {
 
   if (pathname === '/api/inquiries' && method === 'GET') {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
-    return sendJson(res, 200, { ok: true, localOnly: true, inquiries: [] });
+    if (!HAS_KV) {
+      return sendJson(res, 200, { ok: true, localOnly: true, persistent: false, inquiries: [] });
+    }
+    return kvGetJson(INQUIRIES_KV_KEY, [])
+      .then(function (list) {
+        var items = Array.isArray(list) ? list : [];
+        return sendJson(res, 200, { ok: true, localOnly: false, persistent: true, total: items.length, inquiries: items });
+      })
+      .catch(function (err) {
+        return sendJson(res, 500, { error: err.message });
+      });
   }
 
   if (
@@ -287,7 +410,35 @@ module.exports = function handler(req, res) {
     (pathname.indexOf('/api/inquiries') === 0 && method === 'DELETE')
   ) {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
-    return sendJson(res, 200, { ok: true, localOnly: true });
+    if (!HAS_KV) {
+      return sendJson(res, 200, { ok: true, localOnly: true, persistent: false });
+    }
+    if (pathname === '/api/inquiries/clear' || (pathname === '/api/inquiries' && method === 'DELETE')) {
+      return kvSetJson(INQUIRIES_KV_KEY, []).then(function () {
+        return sendJson(res, 200, { ok: true, localOnly: false });
+      });
+    }
+    var targetPromise =
+      method === 'POST'
+        ? readJsonBody(req, 16 * 1024).then(function (b) {
+            return String((b && b.id) || '').trim();
+          })
+        : Promise.resolve(decodeURIComponent(pathname.slice('/api/inquiries/'.length)));
+
+    return targetPromise
+      .then(function (targetId) {
+        return kvGetJson(INQUIRIES_KV_KEY, []).then(function (list) {
+          var next = (Array.isArray(list) ? list : []).filter(function (item) {
+            return String((item && item.id) || '') !== targetId;
+          });
+          return kvSetJson(INQUIRIES_KV_KEY, next).then(function () {
+            return sendJson(res, 200, { ok: true, localOnly: false });
+          });
+        });
+      })
+      .catch(function (err) {
+        return sendJson(res, 400, { error: err.message });
+      });
   }
 
   return sendJson(res, 404, { error: 'API route not found' });

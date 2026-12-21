@@ -335,17 +335,22 @@ function handleApi(req, res, parsedUrl) {
   var session = verifySession(req.headers.cookie);
 
   if (pathname === '/api/health' && method === 'GET') {
-    return sendJson(res, 200, { ok: true });
+    return sendJson(res, 200, { ok: true, runtime: 'node', persistent: true, localOnly: false });
   }
 
   // --- Auth Endpoints ---
   if (pathname === '/api/auth/me' && method === 'GET') {
-    if (!session) return sendJson(res, 200, { authenticated: false });
+    if (!session) {
+      return sendJson(res, 200, { authenticated: false, runtime: 'node', persistent: true, localOnly: false });
+    }
     var authRow = db.prepare('SELECT username, must_change_password FROM admin_auth WHERE id = 1').get();
     return sendJson(res, 200, {
       authenticated: true,
       username: authRow ? authRow.username : session.u,
-      mustChangePassword: authRow ? Boolean(authRow.must_change_password) : false
+      mustChangePassword: authRow ? Boolean(authRow.must_change_password) : false,
+      runtime: 'node',
+      persistent: true,
+      localOnly: false
     });
   }
 
@@ -382,7 +387,10 @@ function handleApi(req, res, parsedUrl) {
           {
             ok: true,
             username: authRow.username,
-            mustChangePassword: Boolean(authRow.must_change_password)
+            mustChangePassword: Boolean(authRow.must_change_password),
+            runtime: 'node',
+            persistent: true,
+            localOnly: false
           },
           { 'Set-Cookie': cookie }
         );
@@ -431,7 +439,7 @@ function handleApi(req, res, parsedUrl) {
   // --- Site Config Endpoints ---
   if (pathname === '/api/site' && method === 'GET') {
     var stored = getStoredSite();
-    return sendJson(res, 200, { ok: true, initialized: Boolean(stored), data: stored });
+    return sendJson(res, 200, { ok: true, initialized: Boolean(stored), localOnly: false, persistent: true, data: stored });
   }
 
   if (pathname === '/api/site' && (method === 'PUT' || method === 'POST')) {
@@ -447,7 +455,7 @@ function handleApi(req, res, parsedUrl) {
           'INSERT INTO site_config (id, data, updated_at) VALUES (1, ?, ?) ' +
             'ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at'
         ).run(JSON.stringify(siteObj), now);
-        return sendJson(res, 200, { ok: true, updatedAt: now });
+        return sendJson(res, 200, { ok: true, localOnly: false, persistent: true, updatedAt: now });
       })
       .catch(function (err) {
         return sendJson(res, 400, { error: err.message });

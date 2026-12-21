@@ -48,16 +48,18 @@
     return global.document.getElementById(id);
   }
 
-  function showStatus(message, isError) {
+  function showStatus(message, isError, persist) {
     var banner = $('statusBanner');
     if (!banner) return;
     banner.textContent = message;
     banner.className = 'toast-banner ' + (isError ? 'is-error' : 'is-success');
     banner.hidden = false;
     if (statusTimer) clearTimeout(statusTimer);
-    statusTimer = setTimeout(function () {
-      banner.hidden = true;
-    }, 5000);
+    if (!persist) {
+      statusTimer = setTimeout(function () {
+        banner.hidden = true;
+      }, 5000);
+    }
   }
 
   function showModalError(elId, msg) {

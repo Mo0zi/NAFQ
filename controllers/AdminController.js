@@ -127,11 +127,14 @@
       SiteModel.saveToServer(draft)
         .then(function (res) {
           if (res && res.localOnly) {
+            updatePersistenceBanner({ persistent: false, localOnly: true });
             View.showStatus(
-              'Saved in this browser only (stateless host has no database). Deploy on Hostinger (PHP) or Node.js for cross-device sync.',
+              'Saved in THIS browser only — NOT synced to other devices (stateless host has no database). Use your Hostinger URL or add Vercel KV.',
+              true,
               true
             );
           } else {
+            updatePersistenceBanner({ persistent: true, localOnly: false });
             View.showStatus(msgText, Boolean(opts.isWarning));
           }
         })
@@ -1186,12 +1189,35 @@
     });
   }
 
-  function showAuthGate(errText) {
+  function isServerNonPersistent(meta) {
+    if (!meta) return false;
+    if (meta.localOnly === true || meta.persistent === false) return true;
+    return meta.runtime === 'vercel' && meta.persistent !== true;
+  }
+
+  function updatePersistenceBanner(meta) {
+    var isLocalOnly = isServerNonPersistent(meta);
+    var wsBanner = $('localOnlyBanner');
+    var authNotice = $('authEnvNotice');
+    if (wsBanner) wsBanner.hidden = !isLocalOnly;
+    if (authNotice) {
+      if (isLocalOnly) {
+        authNotice.innerHTML =
+          '<strong>Preview Host (No Database):</strong> Changes made on this URL only save in this browser and will <strong>not</strong> appear on other devices. Open <code>/nafqadmin</code> on your Hostinger domain for live sync.';
+        authNotice.hidden = false;
+      } else {
+        authNotice.hidden = true;
+      }
+    }
+  }
+
+  function showAuthGate(errText, meta) {
     var shell = $('adminShell');
     var overlay = $('adminAuthOverlay');
     var errEl = $('authErrorMsg');
     if (shell) shell.hidden = true;
     if (overlay) overlay.hidden = false;
+    updatePersistenceBanner(meta);
     if (errEl) {
       errEl.textContent = errText || '';
       errEl.hidden = !errText;
@@ -1207,6 +1233,7 @@
     if ($('defaultPassBanner')) {
       $('defaultPassBanner').hidden = !(authInfo && authInfo.mustChangePassword);
     }
+    updatePersistenceBanner(authInfo);
     if ($('secNewUsername') && authInfo && authInfo.username) {
       $('secNewUsername').value = authInfo.username;
     }
@@ -1224,7 +1251,10 @@
       } else {
         draft = SiteModel.get();
       }
-      if (siteRes && siteRes.ok && !siteRes.updated) {
+      if (siteRes && siteRes.localOnly) {
+        updatePersistenceBanner({ persistent: false, localOnly: true });
+      }
+      if (siteRes && siteRes.ok && !siteRes.updated && !siteRes.localOnly) {
         SiteModel.saveToServer(draft).catch(function () {});
       }
       View.populateAllForms(draft, inquiries, ui);
@@ -1324,11 +1354,11 @@
         if (authInfo && authInfo.authenticated) {
           enterAuthenticatedWorkspace(authInfo);
         } else {
-          showAuthGate('');
+          showAuthGate('', authInfo);
         }
       })
       .catch(function () {
-        showAuthGate('Backend server is unreachable. Start the site with "node server.js".');
+        showAuthGate('Backend server is unreachable. Start the site with "node server.js".', { persistent: false });
       });
   }
 

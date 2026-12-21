@@ -55,7 +55,9 @@ function sendJson(int $status, array $payload): void {
 
 function isHttpsRequest(): bool {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
-    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') return true;
+    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') return true;
+    if (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on') return true;
+    if (!empty($_SERVER['HTTP_CF_VISITOR']) && stripos((string)$_SERVER['HTTP_CF_VISITOR'], '"https"') !== false) return true;
     return isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443;
 }
 
@@ -67,9 +69,12 @@ function getSessionSecret(string $secretFile): string {
         if ($saved !== '') return $saved;
     }
     $secret = bin2hex(random_bytes(32));
-    @file_put_contents($secretFile, $secret, LOCK_EX);
-    @chmod($secretFile, 0600);
-    return $secret;
+    if (@file_put_contents($secretFile, $secret, LOCK_EX) !== false) {
+        @chmod($secretFile, 0600);
+        return $secret;
+    }
+    // Deterministic host-bound fallback if data/ directory is temporarily read-only
+    return hash_hmac('sha256', __FILE__ . '|' . php_uname('n'), 'nafq-php-session-fallback');
 }
 
 function base64UrlEncode(string $data): string {
@@ -277,16 +282,17 @@ if ($apiPos !== false) {
     $pathname = substr($pathname, $apiPos);
 }
 $session = verifySession($COOKIE_NAME, $secret);
+$isDataWritable = is_dir($DATA_DIR) && is_writable($DATA_DIR);
 
 // --- Health Check ---
 if ($pathname === '/api/health' && $method === 'GET') {
-    sendJson(200, ['ok' => true, 'runtime' => 'php']);
+    sendJson(200, ['ok' => true, 'runtime' => 'php', 'persistent' => $isDataWritable, 'localOnly' => !$isDataWritable]);
 }
 
 // --- Auth Endpoints ---
 if ($pathname === '/api/auth/me' && $method === 'GET') {
     if (!$session) {
-        sendJson(200, ['authenticated' => false]);
+        sendJson(200, ['authenticated' => false, 'runtime' => 'php', 'persistent' => $isDataWritable, 'localOnly' => !$isDataWritable]);
     }
     $auth = ensureAdminAuth($AUTH_FILE);
     sendJson(200, [
@@ -294,6 +300,8 @@ if ($pathname === '/api/auth/me' && $method === 'GET') {
         'username' => $auth['username'],
         'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
         'runtime' => 'php',
+        'persistent' => $isDataWritable,
+        'localOnly' => !$isDataWritable,
     ]);
 }
 
@@ -320,6 +328,8 @@ if ($pathname === '/api/auth/login' && $method === 'POST') {
         'username' => $auth['username'],
         'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
         'runtime' => 'php',
+        'persistent' => $isDataWritable,
+        'localOnly' => !$isDataWritable,
     ]);
 }
 
