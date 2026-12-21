@@ -43,6 +43,8 @@
     { "source": "/admin", "destination": "/api/not-found" },
     { "source": "/admin/(.*)", "destination": "/api/not-found" },
     { "source": "/server.js", "destination": "/api/not-found" },
+    { "source": "/hostinger/(.*)", "destination": "/api/not-found" },
+    { "source": "/scripts/(.*)", "destination": "/api/not-found" },
     { "source": "/data/(.*)", "destination": "/api/not-found" },
     { "source": "/uploads/(.*)", "destination": "/api/not-found" }
   ]

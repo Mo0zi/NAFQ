@@ -1,0 +1,7 @@
+# Exclude Hostinger, local Node server, and runtime directories from Vercel preview builds
+hostinger/
+scripts/
+server.js
+data/
+uploads/
+*.zip

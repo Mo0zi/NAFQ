@@ -83,10 +83,12 @@ nafq-industries-complete/
 
 ## Deployment Guide
 
-- **Hostinger Shared / Business / Cloud Hosting (Recommended — Zero Extra Setup, Cross-Device Sync Included):**
-  1. Upload all project files (or connect `https://github.com/Mo0zi/NAFQ` via Hostinger Git Deployment) into `public_html/`.
-  2. `.htaccess` and [api/index.php](api/index.php) run automatically on Hostinger Apache/LiteSpeed + PHP (`7.4–8.4`), storing shared site settings (`data/site_config.json`), buyer inquiries (`data/inquiries.json`), tech-pack uploads (`uploads/techpacks/`), and Admin login credentials (`data/admin_auth.json`) on the server so every edit in `/nafqadmin` syncs across **all browsers and devices**.
+- **Hostinger Shared / Business / Cloud Hosting (Live Production — Cross-Device Sync Included):**
+  1. Run `bash scripts/build-hostinger-zip.sh` to build `/Users/mac/Downloads/nafq-hostinger-upload.zip` (automatically packages `.htaccess`, `api/index.php`, `customer/`, `NAFQADMIN/`, `models/`, `views/`, `controllers/`, `assets/` while excluding Vercel `api/index.js` and `vercel.json`).
+  2. Upload and extract `nafq-hostinger-upload.zip` directly inside Hostinger `public_html/`.
   3. Open `https://yourdomain.com/nafqadmin`, sign in with `admin` / `nafq-admin-2026`, and immediately update your password under **General → Security & Admin Password**.
+- **Vercel Preview (`main` branch auto-deploy):**
+  Vercel deploys only `api/index.js` + static frontend (`hostinger/api/index.php` and `hostinger/.htaccess` sit outside `api/` and are excluded via `.vercelignore` so Vercel builds without function conflicts). Note that Vercel preview saves changes in browser `localStorage` only; Hostinger is the persistent live host.
 - **Node.js Hosting (Render, Railway, Fly.io, DigitalOcean, VPS with Nginx/PM2):**
   Upload the complete `nafq-industries-complete/` folder and run `node server.js` (set `PORT`, `NAFQ_ADMIN_PASSWORD`, `NAFQ_SESSION_SECRET`, and optionally `NAFQ_INQUIRY_WEBHOOK` environment variables). Update `http://localhost:8000` in `robots.txt` and `sitemap.xml` to your real HTTPS domain.
 - **Security Checklist Before Going Live:**

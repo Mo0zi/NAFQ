@@ -726,7 +726,11 @@ function handleStatic(req, res, parsedUrl) {
     pathname.indexOf('/uploads/') === 0 ||
     pathname === '/server.js' ||
     pathname === '/api/index.php' ||
-    pathname === '/.htaccess'
+    pathname === '/.htaccess' ||
+    pathname === '/hostinger' ||
+    pathname.indexOf('/hostinger/') === 0 ||
+    pathname === '/scripts' ||
+    pathname.indexOf('/scripts/') === 0
   ) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
