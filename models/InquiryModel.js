@@ -105,9 +105,8 @@
     },
 
     removeFromServer: function (id) {
-      var localNext = InquiryModel.remove(id);
       if (!global.fetch || (global.location && global.location.protocol === 'file:')) {
-        return Promise.resolve(localNext);
+        return Promise.resolve(InquiryModel.remove(id));
       }
       return global
         .fetch('/api/inquiries/delete', {
@@ -117,21 +116,28 @@
           body: JSON.stringify({ id: id })
         })
         .then(function (res) {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return localNext;
+          if (!res.ok) {
+            var err = new Error('Could not delete inquiry (HTTP ' + res.status + ')');
+            err.status = res.status;
+            throw err;
+          }
+          return InquiryModel.remove(id);
         });
     },
 
     clearAllOnServer: function () {
-      InquiryModel.clearAll();
       if (!global.fetch || (global.location && global.location.protocol === 'file:')) {
-        return Promise.resolve([]);
+        return Promise.resolve(InquiryModel.clearAll());
       }
       return global
         .fetch('/api/inquiries/clear', { method: 'POST', credentials: 'same-origin' })
         .then(function (res) {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return [];
+          if (!res.ok) {
+            var err = new Error('Could not clear inquiries (HTTP ' + res.status + ')');
+            err.status = res.status;
+            throw err;
+          }
+          return InquiryModel.clearAll();
         });
     },
 

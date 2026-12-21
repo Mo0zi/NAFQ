@@ -490,11 +490,6 @@ html[dir='rtl'] nav.main {
   margin-right: auto;
 }
 
-html[dir='rtl'] .footer-admin-link {
-  margin-left: 0;
-  margin-right: auto;
-}
-
 /* Hero */
 .hero {
   position: relative;
@@ -1346,12 +1341,6 @@ footer {
   gap: 16px;
   flex-wrap: wrap;
   align-items: center;
-}
-
-.footer-admin-link {
-  margin-left: auto;
-  margin-right: 72px;
-  color: var(--gold);
 }
 
 /* Floating WhatsApp */

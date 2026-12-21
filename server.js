@@ -126,6 +126,45 @@ var ALLOWED_UPLOAD_EXT = {
 
 var COOKIE_NAME = 'nafq_admin_session';
 var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+var MAX_LOGIN_ATTEMPTS = 5;
+var LOGIN_WINDOW_MS = 15 * 60 * 1000;
+var loginFailuresByIp = Object.create(null);
+
+function getClientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function isLoginRateLimited(ip) {
+  var now = Date.now();
+  var list = (loginFailuresByIp[ip] || []).filter(function (ts) {
+    return now - ts < LOGIN_WINDOW_MS;
+  });
+  if (list.length) loginFailuresByIp[ip] = list;
+  else delete loginFailuresByIp[ip];
+  return list.length >= MAX_LOGIN_ATTEMPTS;
+}
+
+function recordLoginFailure(ip) {
+  var now = Date.now();
+  var list = (loginFailuresByIp[ip] || []).filter(function (ts) {
+    return now - ts < LOGIN_WINDOW_MS;
+  });
+  list.push(now);
+  loginFailuresByIp[ip] = list;
+  if (Object.keys(loginFailuresByIp).length > 1000) {
+    Object.keys(loginFailuresByIp).forEach(function (k) {
+      var active = loginFailuresByIp[k].filter(function (ts) {
+        return now - ts < LOGIN_WINDOW_MS;
+      });
+      if (!active.length) delete loginFailuresByIp[k];
+    });
+  }
+}
+
+function buildCookieAttrs(req, maxAge) {
+  var isHttps = (req.headers['x-forwarded-proto'] === 'https') || Boolean(req.socket && req.socket.encrypted);
+  return '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + maxAge + (isHttps ? '; Secure' : '');
+}
 
 function base64UrlEncode(str) {
   return Buffer.from(str, 'utf8')
@@ -311,6 +350,10 @@ function handleApi(req, res, parsedUrl) {
   }
 
   if (pathname === '/api/auth/login' && method === 'POST') {
+    var clientIp = getClientIp(req);
+    if (isLoginRateLimited(clientIp)) {
+      return sendJson(res, 429, { error: 'Too many failed login attempts. Please wait 15 minutes and try again.' });
+    }
     return readJsonBody(req, 16 * 1024)
       .then(function (body) {
         var username = String(body.username || '').trim();
@@ -326,11 +369,13 @@ function handleApi(req, res, parsedUrl) {
           crypto.timingSafeEqual(Buffer.from(candidateHash), Buffer.from(expectedHash));
 
         if (!userMatch || !passMatch) {
+          recordLoginFailure(clientIp);
           return sendJson(res, 401, { error: 'Invalid username or password' });
         }
 
+        delete loginFailuresByIp[clientIp];
         var token = signSession(authRow.username);
-        var cookie = COOKIE_NAME + '=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200';
+        var cookie = COOKIE_NAME + '=' + token + buildCookieAttrs(req, 43200);
         return sendJson(
           res,
           200,
@@ -348,7 +393,7 @@ function handleApi(req, res, parsedUrl) {
   }
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
-    var clearCookie = COOKIE_NAME + '=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0';
+    var clearCookie = COOKIE_NAME + '=' + buildCookieAttrs(req, 0);
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
   }
 
@@ -375,7 +420,7 @@ function handleApi(req, res, parsedUrl) {
         ).run(finalUser, nextHash, nextSalt, new Date().toISOString());
 
         var token = signSession(finalUser);
-        var cookie = COOKIE_NAME + '=' + token + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=43200';
+        var cookie = COOKIE_NAME + '=' + token + buildCookieAttrs(req, 43200);
         return sendJson(res, 200, { ok: true, username: finalUser }, { 'Set-Cookie': cookie });
       })
       .catch(function (err) {
@@ -543,7 +588,12 @@ function handleApi(req, res, parsedUrl) {
 
   if (pathname === '/api/inquiries' && method === 'GET') {
     if (!session) return sendJson(res, 401, { error: 'Admin authentication required' });
-    var rows = db.prepare('SELECT * FROM inquiries ORDER BY created_at DESC').all();
+    var qLimit = parsedUrl.query && parsedUrl.query.limit ? Math.max(1, Math.min(200, Number(parsedUrl.query.limit) || 50)) : 0;
+    var qOffset = parsedUrl.query && parsedUrl.query.offset ? Math.max(0, Number(parsedUrl.query.offset) || 0) : 0;
+    var totalRow = db.prepare('SELECT COUNT(*) AS cnt FROM inquiries').get();
+    var rows = qLimit > 0
+      ? db.prepare('SELECT * FROM inquiries ORDER BY created_at DESC LIMIT ? OFFSET ?').all(qLimit, qOffset)
+      : db.prepare('SELECT * FROM inquiries ORDER BY created_at DESC').all();
     var mapped = rows.map(function (r) {
       return {
         id: r.id,
@@ -561,7 +611,7 @@ function handleApi(req, res, parsedUrl) {
         dateLabel: r.date_label
       };
     });
-    return sendJson(res, 200, { ok: true, inquiries: mapped });
+    return sendJson(res, 200, { ok: true, total: totalRow ? totalRow.cnt : mapped.length, inquiries: mapped });
   }
 
   if (pathname === '/api/inquiries/delete' && method === 'POST') {
@@ -619,6 +669,8 @@ function handleApi(req, res, parsedUrl) {
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Content-Disposition': 'attachment; filename="' + fileName.replace(/"/g, '') + '"',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store'
     });
     fs.createReadStream(filePath).pipe(res);
@@ -642,7 +694,10 @@ function serveCategoryCleanUrl(req, res, slug) {
       var companyName = (site.company && site.company.name) || 'NAFQ Industries';
       var title = cat.name + ' | ' + companyName;
       var desc = cat.desc || (site.seo && site.seo.description) || '';
-      var origin = 'http://' + (req.headers.host || 'localhost:' + PORT);
+      var rawHost = String(req.headers.host || '');
+      var safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ? rawHost : 'localhost:' + PORT;
+      var proto = req.headers['x-forwarded-proto'] === 'https' ? 'https://' : 'http://';
+      var origin = process.env.PUBLIC_ORIGIN ? String(process.env.PUBLIC_ORIGIN).replace(/\/+$/, '') : proto + safeHost;
       var canonical = origin + '/customer/' + slugify(cat.name);
       html = html
         .replace(/<title id="metaTitle">[\s\S]*?<\/title>/, '<title id="metaTitle">' + escapeHtmlAttr(title) + '</title>')

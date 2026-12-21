@@ -15,9 +15,12 @@ $MEDIA_DIR = $ROOT . '/uploads/media';
 $SITE_FILE = $DATA_DIR . '/site_config.json';
 $INQUIRIES_FILE = $DATA_DIR . '/inquiries.json';
 $AUTH_FILE = $DATA_DIR . '/admin_auth.json';
+$LOGIN_LIMIT_FILE = $DATA_DIR . '/login_attempts.json';
 $SECRET_FILE = $DATA_DIR . '/.session_secret';
 $COOKIE_NAME = 'nafq_admin_session';
 $SESSION_TTL = 12 * 60 * 60;
+$MAX_LOGIN_ATTEMPTS = 5;
+$LOGIN_WINDOW_SEC = 15 * 60;
 
 if (!is_dir($DATA_DIR)) {
     @mkdir($DATA_DIR, 0755, true);
@@ -124,6 +127,89 @@ function saveJsonFile(string $path, $data): bool {
     return file_put_contents($path, $encoded, LOCK_EX) !== false;
 }
 
+/**
+ * Atomically read, transform, and persist JSON while holding an exclusive flock across the full cycle.
+ */
+function withLockedJsonFile(string $path, $fallback, callable $mutator): array {
+    $fp = @fopen($path, 'c+');
+    if (!$fp) {
+        return ['ok' => false, 'result' => $fallback];
+    }
+    if (!flock($fp, LOCK_EX)) {
+        fclose($fp);
+        return ['ok' => false, 'result' => $fallback];
+    }
+    clearstatcache(true, $path);
+    $raw = stream_get_contents($fp);
+    $current = $fallback;
+    if (is_string($raw) && $raw !== '') {
+        $decoded = json_decode($raw, true);
+        if (json_last_error() === JSON_ERROR_NONE) {
+            $current = $decoded;
+        }
+    }
+    $outcome = $mutator($current);
+    $nextData = is_array($outcome) && array_key_exists('data', $outcome) ? $outcome['data'] : $outcome;
+    $returnVal = is_array($outcome) && array_key_exists('result', $outcome) ? $outcome['result'] : $nextData;
+    $writeOk = true;
+    if (!is_array($outcome) || !array_key_exists('write', $outcome) || $outcome['write'] !== false) {
+        $encoded = json_encode($nextData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($encoded === false) {
+            $writeOk = false;
+        } else {
+            rewind($fp);
+            ftruncate($fp, 0);
+            $written = fwrite($fp, $encoded);
+            fflush($fp);
+            $writeOk = ($written !== false);
+        }
+    }
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    return ['ok' => $writeOk, 'result' => $returnVal];
+}
+
+function getClientIp(): string {
+    return (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+}
+
+function checkRateLimit(string $limitFile, string $ip, int $maxAttempts, int $windowSec): bool {
+    $now = time();
+    $res = withLockedJsonFile($limitFile, [], function ($attempts) use ($ip, $now, $maxAttempts, $windowSec) {
+        if (!is_array($attempts)) $attempts = [];
+        $list = array_values(array_filter($attempts[$ip] ?? [], function ($ts) use ($now, $windowSec) {
+            return is_numeric($ts) && ($now - (int)$ts) < $windowSec;
+        }));
+        $attempts[$ip] = $list;
+        return ['data' => $attempts, 'result' => count($list) < $maxAttempts, 'write' => false];
+    });
+    return (bool)($res['result'] ?? true);
+}
+
+function recordLoginFailure(string $limitFile, string $ip, int $windowSec): void {
+    $now = time();
+    withLockedJsonFile($limitFile, [], function ($attempts) use ($ip, $now, $windowSec) {
+        if (!is_array($attempts)) $attempts = [];
+        foreach ($attempts as $k => $vals) {
+            $filtered = array_values(array_filter((array)$vals, function ($ts) use ($now, $windowSec) {
+                return is_numeric($ts) && ($now - (int)$ts) < $windowSec;
+            }));
+            if (empty($filtered)) unset($attempts[$k]);
+            else $attempts[$k] = $filtered;
+        }
+        $attempts[$ip][] = $now;
+        return ['data' => $attempts, 'result' => true];
+    });
+}
+
+function clearLoginFailures(string $limitFile, string $ip): void {
+    withLockedJsonFile($limitFile, [], function ($attempts) use ($ip) {
+        if (!is_array($attempts)) $attempts = [];
+        unset($attempts[$ip]);
+        return ['data' => $attempts, 'result' => true];
+    });
+}
+
 function ensureAdminAuth(string $authFile): array {
     $existing = loadJsonFile($authFile, null);
     if (is_array($existing) && !empty($existing['username']) && !empty($existing['passwordHash'])) {
@@ -212,15 +298,21 @@ if ($pathname === '/api/auth/me' && $method === 'GET') {
 }
 
 if ($pathname === '/api/auth/login' && $method === 'POST') {
+    $clientIp = getClientIp();
+    if (!checkRateLimit($LOGIN_LIMIT_FILE, $clientIp, $MAX_LOGIN_ATTEMPTS, $LOGIN_WINDOW_SEC)) {
+        sendJson(429, ['error' => 'Too many failed login attempts. Please wait 15 minutes and try again.']);
+    }
     $body = readRequestJson();
     $username = trim((string)($body['username'] ?? ''));
     $password = (string)($body['password'] ?? '');
     $auth = ensureAdminAuth($AUTH_FILE);
 
     if (!hash_equals($auth['username'], $username) || !password_verify($password, $auth['passwordHash'])) {
+        recordLoginFailure($LOGIN_LIMIT_FILE, $clientIp, $LOGIN_WINDOW_SEC);
         sendJson(401, ['error' => 'Invalid username or password']);
     }
 
+    clearLoginFailures($LOGIN_LIMIT_FILE, $clientIp);
     $token = signSession($auth['username'], $secret, $SESSION_TTL);
     setAuthCookie($COOKIE_NAME, $token, $SESSION_TTL);
     sendJson(200, [
@@ -387,10 +479,12 @@ if ($pathname === '/api/inquiries' && $method === 'POST') {
         'dateLabel' => gmdate('M j, Y, H:i') . ' UTC',
     ];
 
-    $list = loadJsonFile($INQUIRIES_FILE, []);
-    if (!is_array($list)) $list = [];
-    array_unshift($list, $record);
-    if (!saveJsonFile($INQUIRIES_FILE, $list)) {
+    $tx = withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($record) {
+        if (!is_array($list)) $list = [];
+        array_unshift($list, $record);
+        return ['data' => $list, 'result' => $record];
+    });
+    if (!$tx['ok']) {
         sendJson(500, ['error' => 'Could not save inquiry to server']);
     }
 
@@ -402,7 +496,11 @@ if ($pathname === '/api/inquiries' && $method === 'POST') {
 if ($pathname === '/api/inquiries' && $method === 'GET') {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
     $list = loadJsonFile($INQUIRIES_FILE, []);
-    sendJson(200, ['ok' => true, 'localOnly' => false, 'inquiries' => is_array($list) ? $list : []]);
+    if (!is_array($list)) $list = [];
+    $limit = isset($_GET['limit']) ? max(1, min(200, (int)$_GET['limit'])) : 0;
+    $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
+    $outList = $limit > 0 ? array_slice($list, $offset, $limit) : $list;
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'total' => count($list), 'inquiries' => $outList]);
 }
 
 if (($pathname === '/api/inquiries/delete' && $method === 'POST') || (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE')) {
@@ -413,35 +511,40 @@ if (($pathname === '/api/inquiries/delete' && $method === 'POST') || (strpos($pa
     } else {
         $targetId = urldecode(substr($pathname, strlen('/api/inquiries/')));
     }
-    $list = loadJsonFile($INQUIRIES_FILE, []);
-    if (!is_array($list)) $list = [];
-    $next = [];
-    foreach ($list as $item) {
-        if (($item['id'] ?? '') === $targetId) {
-            if (!empty($item['attachmentFile'])) {
-                $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
-                if (file_exists($f)) @unlink($f);
+    $tx = withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($targetId, $UPLOADS_DIR) {
+        if (!is_array($list)) $list = [];
+        $next = [];
+        foreach ($list as $item) {
+            if (($item['id'] ?? '') === $targetId) {
+                if (!empty($item['attachmentFile'])) {
+                    $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
+                    if (file_exists($f)) @unlink($f);
+                }
+                continue;
             }
-            continue;
+            $next[] = $item;
         }
-        $next[] = $item;
+        return ['data' => $next, 'result' => true];
+    });
+    if (!$tx['ok']) {
+        sendJson(500, ['error' => 'Could not update inquiries store']);
     }
-    saveJsonFile($INQUIRIES_FILE, $next);
     sendJson(200, ['ok' => true]);
 }
 
 if (($pathname === '/api/inquiries/clear' && $method === 'POST') || ($pathname === '/api/inquiries' && $method === 'DELETE')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    $list = loadJsonFile($INQUIRIES_FILE, []);
-    if (is_array($list)) {
-        foreach ($list as $item) {
-            if (!empty($item['attachmentFile'])) {
-                $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
-                if (file_exists($f)) @unlink($f);
+    withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($UPLOADS_DIR) {
+        if (is_array($list)) {
+            foreach ($list as $item) {
+                if (!empty($item['attachmentFile'])) {
+                    $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
+                    if (file_exists($f)) @unlink($f);
+                }
             }
         }
-    }
-    saveJsonFile($INQUIRIES_FILE, []);
+        return ['data' => [], 'result' => true];
+    });
     sendJson(200, ['ok' => true]);
 }
 
@@ -466,6 +569,8 @@ if (strpos($pathname, '/api/attachments/') === 0 && $method === 'GET') {
     ];
     header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
     header('Content-Disposition: attachment; filename="' . str_replace('"', '', $fileName) . '"');
+    header('Content-Security-Policy: default-src \'none\'; sandbox');
+    header('X-Content-Type-Options: nosniff');
     header('Cache-Control: no-store');
     header('Content-Length: ' . filesize($filePath));
     readfile($filePath);

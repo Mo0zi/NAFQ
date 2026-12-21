@@ -52,28 +52,7 @@
   </main>
 
   <script src="../models/SiteModel.js"></script>
-  <script>
-    (function () {
-      var SiteModel = window.NafqModels.Site;
-      function applyLegalBrand() {
-        var s = SiteModel.get();
-        var comp = s.company || {};
-        var c = s.contact || {};
-        document.getElementById('headerBrandName').textContent = comp.name || 'NAFQ Industries';
-        document.getElementById('headerTagline').textContent = comp.tagline || 'Crafting Premium Fashion';
-        document.getElementById('legalContactBlock').textContent =
-          (comp.name || 'NAFQ Industries') +
-          ' — ' +
-          (c.address || 'Khadim Ali Rd, Sialkot, Pakistan') +
-          (c.email ? ' · Email: ' + c.email : '') +
-          (c.whatsapp ? ' · WhatsApp: ' + c.whatsapp : '');
-      }
-      applyLegalBrand();
-      SiteModel.syncFromServer().then(function (r) {
-        if (r && r.updated) applyLegalBrand();
-      });
-    })();
-  </script>
+  <script src="../controllers/LegalController.js"></script>
 </body>
 </html>
 

@@ -1145,21 +1145,37 @@
     $('inquiriesContainer').addEventListener('click', function (e) {
       var delBtn = e.target.closest('[data-inquiry-delete]');
       if (!delBtn) return;
-      InquiryModel.removeFromServer(delBtn.getAttribute('data-inquiry-delete')).then(function (list) {
-        inquiries = list;
-        View.renderInquiries(draft, inquiries);
-        View.showStatus('Inquiry deleted.', false);
-      });
+      InquiryModel.removeFromServer(delBtn.getAttribute('data-inquiry-delete'))
+        .then(function (list) {
+          inquiries = list;
+          View.renderInquiries(draft, inquiries);
+          View.showStatus('Inquiry deleted.', false);
+        })
+        .catch(function (err) {
+          if (err && err.status === 401) {
+            showAuthGate('Session expired. Please sign in again.');
+          } else {
+            View.showStatus((err && err.message) || 'Failed to delete inquiry.', true);
+          }
+        });
     });
     $('exportInquiriesBtn').addEventListener('click', exportInquiriesCsv);
     $('clearInquiriesBtn').addEventListener('click', function () {
       if (!inquiries.length) return;
       if (!global.confirm('Delete all recorded quote inquiries? This cannot be undone.')) return;
-      InquiryModel.clearAllOnServer().then(function (list) {
-        inquiries = list;
-        View.renderInquiries(draft, inquiries);
-        View.showStatus('All inquiries cleared.', false);
-      });
+      InquiryModel.clearAllOnServer()
+        .then(function (list) {
+          inquiries = list;
+          View.renderInquiries(draft, inquiries);
+          View.showStatus('All inquiries cleared.', false);
+        })
+        .catch(function (err) {
+          if (err && err.status === 401) {
+            showAuthGate('Session expired. Please sign in again.');
+          } else {
+            View.showStatus((err && err.message) || 'Failed to clear inquiries.', true);
+          }
+        });
     });
 
     global.addEventListener('storage', function (e) {

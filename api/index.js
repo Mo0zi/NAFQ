@@ -9,6 +9,31 @@ var url = require('node:url');
 
 var COOKIE_NAME = 'nafq_admin_session';
 var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+var loginFailuresByIp = Object.create(null);
+
+function getClientIp(req) {
+  var fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function isLoginRateLimited(ip) {
+  var now = Date.now();
+  var list = (loginFailuresByIp[ip] || []).filter(function (ts) {
+    return now - ts < 15 * 60 * 1000;
+  });
+  loginFailuresByIp[ip] = list;
+  return list.length >= 5;
+}
+
+function recordLoginFailure(ip) {
+  var now = Date.now();
+  var list = (loginFailuresByIp[ip] || []).filter(function (ts) {
+    return now - ts < 15 * 60 * 1000;
+  });
+  list.push(now);
+  loginFailuresByIp[ip] = list;
+}
 
 var ADMIN_USER = String(process.env.NAFQ_ADMIN_USER || 'admin').trim() || 'admin';
 var ADMIN_PASS = process.env.NAFQ_ADMIN_PASSWORD ? String(process.env.NAFQ_ADMIN_PASSWORD) : 'nafq-admin-2026';
@@ -143,13 +168,19 @@ module.exports = function handler(req, res) {
   }
 
   if (pathname === '/api/auth/login' && method === 'POST') {
+    var clientIp = getClientIp(req);
+    if (isLoginRateLimited(clientIp)) {
+      return sendJson(res, 429, { error: 'Too many failed login attempts. Please wait 15 minutes and try again.' });
+    }
     return readJsonBody(req, 16 * 1024)
       .then(function (body) {
         var userOk = safeEqual(String(body.username || '').trim(), ADMIN_USER);
         var passOk = safeEqual(String(body.password || ''), ADMIN_PASS);
         if (!userOk || !passOk) {
+          recordLoginFailure(clientIp);
           return sendJson(res, 401, { error: 'Invalid username or password' });
         }
+        delete loginFailuresByIp[clientIp];
         var token = signSession(ADMIN_USER);
         return sendJson(
           res,
