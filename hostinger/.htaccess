@@ -2,9 +2,9 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Block direct access to internal data, uploads, node server, vercel files, and git metadata
-  RewriteRule ^(data|uploads|\.git)(/|$) - [F,L]
-  RewriteRule ^(server\.js|vercel\.json|\.gitignore|api/index\.js)$ - [F,L]
+  # Block direct access to internal data, uploads, database files, node server, vercel files, and git metadata
+  RewriteRule ^(data|uploads|database|\.git)(/|$) - [F,L]
+  RewriteRule ^(server\.js|vercel\.json|package\.json|package-lock\.json|\.env.*|\.gitignore|api/index\.js|api/db\.config(\.example)?\.php)$ - [F,L]
   RewriteRule ^admin(/.*)?$ - [R=404,L]
 
   # Route all /api/* requests to Hostinger PHP backend

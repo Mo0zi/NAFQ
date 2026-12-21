@@ -1,7 +1,11 @@
-# Exclude Hostinger, local Node server, and runtime directories from Vercel preview builds
+# Exclude Hostinger, local Node server, DB schema, and runtime directories from Vercel builds
 hostinger/
+database/
 scripts/
 server.js
 data/
 uploads/
+.env
+.env.*
 *.zip
+*.sqlite*

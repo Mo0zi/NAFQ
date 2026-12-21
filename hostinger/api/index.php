@@ -1,10 +1,11 @@
 <?php
 /**
- * NAFQ Industries — Hostinger PHP Backend Adapter (/api/*)
- * Zero external dependencies (compatible with PHP 7.4 – 8.4 on Apache / LiteSpeed).
+ * NAFQ Industries — Hostinger PHP Backend Adapter (/api/*) using MySQL (PDO_MYSQL)
+ * Zero Composer dependencies (compatible with PHP 7.4 – 8.4 on Apache / LiteSpeed).
  *
- * Stores shared cross-device configuration, buyer inquiries, tech-pack attachments,
- * and Admin credentials on the server inside protected data/ and uploads/ folders.
+ * Stores shared cross-device configuration, buyer inquiries, rate-limit attempts,
+ * and Admin credentials in MySQL (`site_config`, `inquiries`, `admin_auth`, `login_attempts`),
+ * with attachments/media files saved under protected uploads/.
  */
 declare(strict_types=1);
 
@@ -12,11 +13,8 @@ $ROOT = dirname(__DIR__);
 $DATA_DIR = $ROOT . '/data';
 $UPLOADS_DIR = $ROOT . '/uploads/techpacks';
 $MEDIA_DIR = $ROOT . '/uploads/media';
-$SITE_FILE = $DATA_DIR . '/site_config.json';
-$INQUIRIES_FILE = $DATA_DIR . '/inquiries.json';
-$AUTH_FILE = $DATA_DIR . '/admin_auth.json';
-$LOGIN_LIMIT_FILE = $DATA_DIR . '/login_attempts.json';
 $SECRET_FILE = $DATA_DIR . '/.session_secret';
+$DB_CONFIG_FILE = __DIR__ . '/db.config.php';
 $COOKIE_NAME = 'nafq_admin_session';
 $SESSION_TTL = 12 * 60 * 60;
 $MAX_LOGIN_ATTEMPTS = 5;
@@ -61,7 +59,40 @@ function isHttpsRequest(): bool {
     return isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443;
 }
 
-function getSessionSecret(string $secretFile): string {
+function loadDbConfig(string $configFile): array {
+    $cfg = [
+        'host' => (string)(getenv('MYSQL_HOST') ?: 'localhost'),
+        'port' => (int)(getenv('MYSQL_PORT') ?: 3306),
+        'database' => (string)(getenv('MYSQL_DATABASE') ?: ''),
+        'username' => (string)(getenv('MYSQL_USER') ?: ''),
+        'password' => (string)(getenv('MYSQL_PASSWORD') ?: ''),
+        'charset' => 'utf8mb4',
+        'session_secret' => (string)(getenv('NAFQ_SESSION_SECRET') ?: ''),
+    ];
+    if (is_file($configFile)) {
+        $fileCfg = include $configFile;
+        if (is_array($fileCfg)) {
+            foreach ($cfg as $k => $v) {
+                if (array_key_exists($k, $fileCfg) && $fileCfg[$k] !== '' && $fileCfg[$k] !== null) {
+                    $cfg[$k] = $k === 'port' ? (int)$fileCfg[$k] : (string)$fileCfg[$k];
+                }
+            }
+            if (array_key_exists('password', $fileCfg) && $fileCfg['password'] !== null) {
+                $cfg['password'] = (string)$fileCfg['password'];
+            }
+        }
+    }
+    return $cfg;
+}
+
+function isDbConfigured(array $cfg): bool {
+    if ($cfg['database'] === '' || $cfg['username'] === '') return false;
+    if ($cfg['password'] === 'REPLACE_WITH_YOUR_MYSQL_PASSWORD') return false;
+    return true;
+}
+
+function getSessionSecret(string $secretFile, array $dbCfg): string {
+    if (!empty($dbCfg['session_secret'])) return (string)$dbCfg['session_secret'];
     $envSecret = getenv('NAFQ_SESSION_SECRET');
     if ($envSecret) return $envSecret;
     if (file_exists($secretFile)) {
@@ -73,8 +104,7 @@ function getSessionSecret(string $secretFile): string {
         @chmod($secretFile, 0600);
         return $secret;
     }
-    // Deterministic host-bound fallback if data/ directory is temporarily read-only
-    return hash_hmac('sha256', __FILE__ . '|' . php_uname('n'), 'nafq-php-session-fallback');
+    return hash_hmac('sha256', __FILE__ . '|' . php_uname('n'), 'nafq-php-mysql-session-fallback');
 }
 
 function base64UrlEncode(string $data): string {
@@ -118,119 +148,163 @@ function verifySession(string $cookieName, string $secret): ?array {
     return $data;
 }
 
-function loadJsonFile(string $path, $fallback = null) {
-    if (!file_exists($path)) return $fallback;
-    $raw = @file_get_contents($path);
-    if ($raw === false || $raw === '') return $fallback;
-    $decoded = json_decode($raw, true);
-    return json_last_error() === JSON_ERROR_NONE ? $decoded : $fallback;
+function hashPasswordPortable(string $password): string {
+    $iterations = 120000;
+    $salt = bin2hex(random_bytes(16));
+    $derived = hash_pbkdf2('sha512', $password, $salt, $iterations, 128, false);
+    return 'pbkdf2_sha512$' . $iterations . '$' . $salt . '$' . $derived;
 }
 
-function saveJsonFile(string $path, $data): bool {
-    $encoded = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    if ($encoded === false) return false;
-    return file_put_contents($path, $encoded, LOCK_EX) !== false;
+function verifyPasswordPortable(string $password, string $storedHash): bool {
+    if (strpos($storedHash, 'pbkdf2_sha512$') === 0) {
+        $parts = explode('$', $storedHash);
+        if (count($parts) !== 4) return false;
+        $iter = max(1, (int)$parts[1]);
+        $salt = $parts[2];
+        $expected = $parts[3];
+        $candidate = hash_pbkdf2('sha512', $password, $salt, $iter, strlen($expected), false);
+        return hash_equals($expected, $candidate);
+    }
+    return password_verify($password, $storedHash);
 }
 
-/**
- * Atomically read, transform, and persist JSON while holding an exclusive flock across the full cycle.
- */
-function withLockedJsonFile(string $path, $fallback, callable $mutator): array {
-    $fp = @fopen($path, 'c+');
-    if (!$fp) {
-        return ['ok' => false, 'result' => $fallback];
+function toMysqlDateTime(?string $iso = null): string {
+    try {
+        $dt = $iso ? new DateTimeImmutable($iso, new DateTimeZone('UTC')) : new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.v');
+    } catch (Throwable $e) {
+        return gmdate('Y-m-d H:i:s') . '.000';
     }
-    if (!flock($fp, LOCK_EX)) {
-        fclose($fp);
-        return ['ok' => false, 'result' => $fallback];
-    }
-    clearstatcache(true, $path);
-    $raw = stream_get_contents($fp);
-    $current = $fallback;
-    if (is_string($raw) && $raw !== '') {
-        $decoded = json_decode($raw, true);
-        if (json_last_error() === JSON_ERROR_NONE) {
-            $current = $decoded;
-        }
-    }
-    $outcome = $mutator($current);
-    $nextData = is_array($outcome) && array_key_exists('data', $outcome) ? $outcome['data'] : $outcome;
-    $returnVal = is_array($outcome) && array_key_exists('result', $outcome) ? $outcome['result'] : $nextData;
-    $writeOk = true;
-    if (!is_array($outcome) || !array_key_exists('write', $outcome) || $outcome['write'] !== false) {
-        $encoded = json_encode($nextData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        if ($encoded === false) {
-            $writeOk = false;
-        } else {
-            rewind($fp);
-            ftruncate($fp, 0);
-            $written = fwrite($fp, $encoded);
-            fflush($fp);
-            $writeOk = ($written !== false);
-        }
-    }
-    flock($fp, LOCK_UN);
-    fclose($fp);
-    return ['ok' => $writeOk, 'result' => $returnVal];
+}
+
+function fromMysqlDateTime(?string $dt): string {
+    if (!$dt) return gmdate('c');
+    if (strpos($dt, 'T') !== false) return $dt;
+    return str_replace(' ', 'T', trim($dt)) . 'Z';
+}
+
+function connectMysql(array $cfg): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) return $pdo;
+
+    $dsn = sprintf(
+        'mysql:host=%s;port=%d;dbname=%s;charset=%s',
+        $cfg['host'],
+        $cfg['port'],
+        $cfg['database'],
+        $cfg['charset'] ?: 'utf8mb4'
+    );
+    $pdo = new PDO($dsn, $cfg['username'], $cfg['password'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+
+    ensureSchema($pdo);
+    return $pdo;
+}
+
+function ensureSchema(PDO $pdo): void {
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `site_config` (' .
+        '  `id` TINYINT UNSIGNED NOT NULL PRIMARY KEY,' .
+        '  `data` LONGTEXT NOT NULL,' .
+        '  `updated_at` DATETIME(3) NOT NULL' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `inquiries` (' .
+        '  `id` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `name` VARCHAR(191) NOT NULL,' .
+        '  `company` VARCHAR(191) NOT NULL DEFAULT "",' .
+        '  `email` VARCHAR(191) NOT NULL,' .
+        '  `phone` VARCHAR(64) NOT NULL DEFAULT "",' .
+        '  `country` VARCHAR(120) NOT NULL DEFAULT "",' .
+        '  `product` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `quantity` VARCHAR(120) NOT NULL DEFAULT "",' .
+        '  `message` TEXT NULL,' .
+        '  `attachment_name` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `attachment_file` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `created_at` DATETIME(3) NOT NULL,' .
+        '  `date_label` VARCHAR(64) NOT NULL DEFAULT "",' .
+        '  KEY `idx_inquiries_created_at` (`created_at`)' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `admin_auth` (' .
+        '  `id` TINYINT UNSIGNED NOT NULL PRIMARY KEY,' .
+        '  `username` VARCHAR(100) NOT NULL,' .
+        '  `password_hash` VARCHAR(255) NOT NULL,' .
+        '  `salt` VARCHAR(64) NULL DEFAULT NULL,' .
+        '  `must_change_password` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `updated_at` DATETIME(3) NOT NULL' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `login_attempts` (' .
+        '  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,' .
+        '  `ip` VARCHAR(64) NOT NULL,' .
+        '  `attempted_at` INT UNSIGNED NOT NULL,' .
+        '  KEY `idx_login_attempts_ip_time` (`ip`, `attempted_at`)' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
 }
 
 function getClientIp(): string {
-    return (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    return substr((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 0, 64);
 }
 
-function checkRateLimit(string $limitFile, string $ip, int $maxAttempts, int $windowSec): bool {
-    $now = time();
-    $res = withLockedJsonFile($limitFile, [], function ($attempts) use ($ip, $now, $maxAttempts, $windowSec) {
-        if (!is_array($attempts)) $attempts = [];
-        $list = array_values(array_filter($attempts[$ip] ?? [], function ($ts) use ($now, $windowSec) {
-            return is_numeric($ts) && ($now - (int)$ts) < $windowSec;
-        }));
-        $attempts[$ip] = $list;
-        return ['data' => $attempts, 'result' => count($list) < $maxAttempts, 'write' => false];
-    });
-    return (bool)($res['result'] ?? true);
+function checkRateLimit(PDO $pdo, string $ip, int $maxAttempts, int $windowSec): bool {
+    $cutoff = time() - $windowSec;
+    $del = $pdo->prepare('DELETE FROM `login_attempts` WHERE `attempted_at` < ?');
+    $del->execute([$cutoff]);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM `login_attempts` WHERE `ip` = ? AND `attempted_at` >= ?');
+    $stmt->execute([$ip, $cutoff]);
+    return ((int)$stmt->fetchColumn()) < $maxAttempts;
 }
 
-function recordLoginFailure(string $limitFile, string $ip, int $windowSec): void {
-    $now = time();
-    withLockedJsonFile($limitFile, [], function ($attempts) use ($ip, $now, $windowSec) {
-        if (!is_array($attempts)) $attempts = [];
-        foreach ($attempts as $k => $vals) {
-            $filtered = array_values(array_filter((array)$vals, function ($ts) use ($now, $windowSec) {
-                return is_numeric($ts) && ($now - (int)$ts) < $windowSec;
-            }));
-            if (empty($filtered)) unset($attempts[$k]);
-            else $attempts[$k] = $filtered;
-        }
-        $attempts[$ip][] = $now;
-        return ['data' => $attempts, 'result' => true];
-    });
+function recordLoginFailure(PDO $pdo, string $ip): void {
+    $stmt = $pdo->prepare('INSERT INTO `login_attempts` (`ip`, `attempted_at`) VALUES (?, ?)');
+    $stmt->execute([$ip, time()]);
 }
 
-function clearLoginFailures(string $limitFile, string $ip): void {
-    withLockedJsonFile($limitFile, [], function ($attempts) use ($ip) {
-        if (!is_array($attempts)) $attempts = [];
-        unset($attempts[$ip]);
-        return ['data' => $attempts, 'result' => true];
-    });
+function clearLoginFailures(PDO $pdo, string $ip): void {
+    $stmt = $pdo->prepare('DELETE FROM `login_attempts` WHERE `ip` = ?');
+    $stmt->execute([$ip]);
 }
 
-function ensureAdminAuth(string $authFile): array {
-    $existing = loadJsonFile($authFile, null);
-    if (is_array($existing) && !empty($existing['username']) && !empty($existing['passwordHash'])) {
-        return $existing;
+function ensureAdminAuth(PDO $pdo): array {
+    $stmt = $pdo->query('SELECT `username`, `password_hash`, `must_change_password` FROM `admin_auth` WHERE `id` = 1');
+    $row = $stmt->fetch();
+    if (is_array($row) && !empty($row['username']) && !empty($row['password_hash'])) {
+        return [
+            'username' => (string)$row['username'],
+            'passwordHash' => (string)$row['password_hash'],
+            'mustChangePassword' => (bool)$row['must_change_password'],
+        ];
     }
     $username = trim((string)(getenv('NAFQ_ADMIN_USER') ?: 'admin')) ?: 'admin';
     $envPass = getenv('NAFQ_ADMIN_PASSWORD');
     $initialPass = ($envPass !== false && $envPass !== '') ? (string)$envPass : 'nafq-admin-2026';
-    $record = [
+    $hash = hashPasswordPortable($initialPass);
+    $mustChange = ($envPass === false || $envPass === '') ? 1 : 0;
+    $ins = $pdo->prepare(
+        'INSERT INTO `admin_auth` (`id`, `username`, `password_hash`, `salt`, `must_change_password`, `updated_at`) VALUES (1, ?, ?, NULL, ?, ?)'
+    );
+    $ins->execute([$username, $hash, $mustChange, toMysqlDateTime()]);
+    return [
         'username' => $username,
-        'passwordHash' => password_hash($initialPass, PASSWORD_DEFAULT),
-        'mustChangePassword' => ($envPass === false || $envPass === ''),
-        'updatedAt' => gmdate('c'),
+        'passwordHash' => $hash,
+        'mustChangePassword' => (bool)$mustChange,
     ];
-    saveJsonFile($authFile, $record);
-    return $record;
+}
+
+function loadSiteFromDb(PDO $pdo): ?array {
+    $stmt = $pdo->query('SELECT `data` FROM `site_config` WHERE `id` = 1');
+    $raw = $stmt->fetchColumn();
+    if (!is_string($raw) || $raw === '') return null;
+    $decoded = json_decode($raw, true);
+    return (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) ? $decoded : null;
 }
 
 function readRequestJson(): array {
@@ -273,7 +347,8 @@ function notifyWebhook(?array $site, array $inquiry): void {
     }
 }
 
-$secret = getSessionSecret($SECRET_FILE);
+$dbCfg = loadDbConfig($DB_CONFIG_FILE);
+$secret = getSessionSecret($SECRET_FILE, $dbCfg);
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $rawUri = (string)($_SERVER['REQUEST_URI'] ?? '/');
 $pathname = parse_url($rawUri, PHP_URL_PATH) ?: '/';
@@ -282,54 +357,138 @@ if ($apiPos !== false) {
     $pathname = substr($pathname, $apiPos);
 }
 $session = verifySession($COOKIE_NAME, $secret);
-$isDataWritable = is_dir($DATA_DIR) && is_writable($DATA_DIR);
+
+// --- Media & Attachment Static Delivery (Does not require DB) ---
+if (strpos($pathname, '/api/media/') === 0 && $method === 'GET') {
+    $fileName = basename(urldecode(substr($pathname, strlen('/api/media/'))));
+    $filePath = $MEDIA_DIR . '/' . $fileName;
+    if ($fileName === '' || !is_file($filePath)) {
+        http_response_code(404);
+        echo 'Media not found';
+        exit;
+    }
+    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+    $mimes = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg'];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Cache-Control: public, max-age=86400');
+    header('Content-Length: ' . filesize($filePath));
+    readfile($filePath);
+    exit;
+}
+
+if (strpos($pathname, '/api/attachments/') === 0 && $method === 'GET') {
+    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
+    $fileName = basename(urldecode(substr($pathname, strlen('/api/attachments/'))));
+    $filePath = $UPLOADS_DIR . '/' . $fileName;
+    if ($fileName === '' || !is_file($filePath)) {
+        http_response_code(404);
+        echo 'Attachment not found';
+        exit;
+    }
+    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+    $mimes = [
+        'pdf' => 'application/pdf',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'svg' => 'image/svg+xml',
+        'zip' => 'application/zip',
+    ];
+    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
+    header('Content-Disposition: attachment; filename="' . str_replace('"', '', $fileName) . '"');
+    header('Content-Security-Policy: default-src \'none\'; sandbox');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    header('Content-Length: ' . filesize($filePath));
+    readfile($filePath);
+    exit;
+}
+
+// --- Require MySQL Configuration & Connection ---
+if (!isDbConfigured($dbCfg)) {
+    if ($pathname === '/api/health' && $method === 'GET') {
+        sendJson(200, [
+            'ok' => false,
+            'runtime' => 'php-mysql',
+            'database' => 'mysql',
+            'persistent' => false,
+            'localOnly' => true,
+            'error' => 'MySQL not configured. Create api/db.config.php from api/db.config.example.php.',
+        ]);
+    }
+    if ($pathname === '/api/auth/me' && $method === 'GET') {
+        sendJson(200, ['authenticated' => false, 'runtime' => 'php-mysql', 'persistent' => false, 'localOnly' => true]);
+    }
+    if ($pathname === '/api/site' && $method === 'GET') {
+        sendJson(200, ['ok' => true, 'initialized' => false, 'localOnly' => true, 'persistent' => false, 'data' => null]);
+    }
+    sendJson(503, [
+        'error' => 'MySQL database is not configured yet. Copy api/db.config.example.php to api/db.config.php with your Hostinger MySQL credentials.',
+    ]);
+}
+
+try {
+    $pdo = connectMysql($dbCfg);
+} catch (Throwable $e) {
+    sendJson(500, [
+        'ok' => false,
+        'runtime' => 'php-mysql',
+        'database' => 'mysql',
+        'persistent' => false,
+        'error' => 'MySQL connection failed: ' . $e->getMessage(),
+    ]);
+}
 
 // --- Health Check ---
 if ($pathname === '/api/health' && $method === 'GET') {
-    sendJson(200, ['ok' => true, 'runtime' => 'php', 'persistent' => $isDataWritable, 'localOnly' => !$isDataWritable]);
+    $pdo->query('SELECT 1');
+    sendJson(200, ['ok' => true, 'runtime' => 'php-mysql', 'database' => 'mysql', 'persistent' => true, 'localOnly' => false]);
 }
 
 // --- Auth Endpoints ---
 if ($pathname === '/api/auth/me' && $method === 'GET') {
     if (!$session) {
-        sendJson(200, ['authenticated' => false, 'runtime' => 'php', 'persistent' => $isDataWritable, 'localOnly' => !$isDataWritable]);
+        sendJson(200, ['authenticated' => false, 'runtime' => 'php-mysql', 'database' => 'mysql', 'persistent' => true, 'localOnly' => false]);
     }
-    $auth = ensureAdminAuth($AUTH_FILE);
+    $auth = ensureAdminAuth($pdo);
     sendJson(200, [
         'authenticated' => true,
         'username' => $auth['username'],
-        'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
-        'runtime' => 'php',
-        'persistent' => $isDataWritable,
-        'localOnly' => !$isDataWritable,
+        'mustChangePassword' => $auth['mustChangePassword'],
+        'runtime' => 'php-mysql',
+        'database' => 'mysql',
+        'persistent' => true,
+        'localOnly' => false,
     ]);
 }
 
 if ($pathname === '/api/auth/login' && $method === 'POST') {
     $clientIp = getClientIp();
-    if (!checkRateLimit($LOGIN_LIMIT_FILE, $clientIp, $MAX_LOGIN_ATTEMPTS, $LOGIN_WINDOW_SEC)) {
+    if (!checkRateLimit($pdo, $clientIp, $MAX_LOGIN_ATTEMPTS, $LOGIN_WINDOW_SEC)) {
         sendJson(429, ['error' => 'Too many failed login attempts. Please wait 15 minutes and try again.']);
     }
     $body = readRequestJson();
     $username = trim((string)($body['username'] ?? ''));
     $password = (string)($body['password'] ?? '');
-    $auth = ensureAdminAuth($AUTH_FILE);
+    $auth = ensureAdminAuth($pdo);
 
-    if (!hash_equals($auth['username'], $username) || !password_verify($password, $auth['passwordHash'])) {
-        recordLoginFailure($LOGIN_LIMIT_FILE, $clientIp, $LOGIN_WINDOW_SEC);
+    if (!hash_equals($auth['username'], $username) || !verifyPasswordPortable($password, $auth['passwordHash'])) {
+        recordLoginFailure($pdo, $clientIp);
         sendJson(401, ['error' => 'Invalid username or password']);
     }
 
-    clearLoginFailures($LOGIN_LIMIT_FILE, $clientIp);
+    clearLoginFailures($pdo, $clientIp);
     $token = signSession($auth['username'], $secret, $SESSION_TTL);
     setAuthCookie($COOKIE_NAME, $token, $SESSION_TTL);
     sendJson(200, [
         'ok' => true,
         'username' => $auth['username'],
-        'mustChangePassword' => (bool)($auth['mustChangePassword'] ?? false),
-        'runtime' => 'php',
-        'persistent' => $isDataWritable,
-        'localOnly' => !$isDataWritable,
+        'mustChangePassword' => $auth['mustChangePassword'],
+        'runtime' => 'php-mysql',
+        'database' => 'mysql',
+        'persistent' => true,
+        'localOnly' => false,
     ]);
 }
 
@@ -347,32 +506,31 @@ if ($pathname === '/api/auth/password' && $method === 'POST') {
     if (strlen($newPassword) < 8) {
         sendJson(400, ['error' => 'New password must be at least 8 characters']);
     }
-    $auth = ensureAdminAuth($AUTH_FILE);
-    if (!password_verify($currentPassword, $auth['passwordHash'])) {
+    $auth = ensureAdminAuth($pdo);
+    if (!verifyPasswordPortable($currentPassword, $auth['passwordHash'])) {
         sendJson(401, ['error' => 'Current password is incorrect']);
     }
     $finalUser = $newUsername !== '' ? $newUsername : $auth['username'];
-    $updatedAuth = [
-        'username' => $finalUser,
-        'passwordHash' => password_hash($newPassword, PASSWORD_DEFAULT),
-        'mustChangePassword' => false,
-        'updatedAt' => gmdate('c'),
-    ];
-    if (!saveJsonFile($AUTH_FILE, $updatedAuth)) {
-        sendJson(500, ['error' => 'Could not write admin_auth.json — check directory permissions']);
-    }
+    $nextHash = hashPasswordPortable($newPassword);
+    $upd = $pdo->prepare(
+        'UPDATE `admin_auth` SET `username` = ?, `password_hash` = ?, `salt` = NULL, `must_change_password` = 0, `updated_at` = ? WHERE `id` = 1'
+    );
+    $upd->execute([$finalUser, $nextHash, toMysqlDateTime()]);
+
     $token = signSession($finalUser, $secret, $SESSION_TTL);
     setAuthCookie($COOKIE_NAME, $token, $SESSION_TTL);
     sendJson(200, ['ok' => true, 'username' => $finalUser]);
 }
 
-// --- Site Config Endpoints (Shared Across All Devices) ---
+// --- Site Config Endpoints (Shared Across All Devices via MySQL) ---
 if ($pathname === '/api/site' && $method === 'GET') {
-    $site = loadJsonFile($SITE_FILE, null);
+    $site = loadSiteFromDb($pdo);
     sendJson(200, [
         'ok' => true,
         'initialized' => is_array($site),
         'localOnly' => false,
+        'persistent' => true,
+        'database' => 'mysql',
         'data' => is_array($site) ? $site : null,
     ]);
 }
@@ -384,21 +542,26 @@ if ($pathname === '/api/site' && ($method === 'PUT' || $method === 'POST')) {
     if (!is_array($siteObj) || empty($siteObj)) {
         sendJson(400, ['error' => 'Invalid site payload']);
     }
-    if (!saveJsonFile($SITE_FILE, $siteObj)) {
-        sendJson(500, ['error' => 'Could not save site_config.json — check data/ permissions']);
+    $encoded = json_encode($siteObj, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        sendJson(400, ['error' => 'Could not encode site JSON']);
     }
-    sendJson(200, ['ok' => true, 'localOnly' => false, 'updatedAt' => gmdate('c')]);
+    $now = gmdate('c');
+    $stmt = $pdo->prepare(
+        'INSERT INTO `site_config` (`id`, `data`, `updated_at`) VALUES (1, ?, ?) ' .
+        'ON DUPLICATE KEY UPDATE `data` = VALUES(`data`), `updated_at` = VALUES(`updated_at`)'
+    );
+    $stmt->execute([$encoded, toMysqlDateTime($now)]);
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'persistent' => true, 'database' => 'mysql', 'updatedAt' => $now]);
 }
 
 if (($pathname === '/api/site' && $method === 'DELETE') || ($pathname === '/api/site/reset' && $method === 'POST')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    if (file_exists($SITE_FILE)) {
-        @unlink($SITE_FILE);
-    }
-    sendJson(200, ['ok' => true, 'localOnly' => false]);
+    $pdo->exec('DELETE FROM `site_config` WHERE `id` = 1');
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'persistent' => true]);
 }
 
-// --- Admin Media Uploads (keep site_config.json lightweight) ---
+// --- Admin Media Uploads (keep MySQL site_config lightweight) ---
 if ($pathname === '/api/media' && $method === 'POST') {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
     $body = readRequestJson();
@@ -421,24 +584,7 @@ if ($pathname === '/api/media' && $method === 'POST') {
     sendJson(201, ['ok' => true, 'localOnly' => false, 'url' => '/api/media/' . $fileName]);
 }
 
-if (strpos($pathname, '/api/media/') === 0 && $method === 'GET') {
-    $fileName = basename(urldecode(substr($pathname, strlen('/api/media/'))));
-    $filePath = $MEDIA_DIR . '/' . $fileName;
-    if ($fileName === '' || !is_file($filePath)) {
-        http_response_code(404);
-        echo 'Media not found';
-        exit;
-    }
-    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-    $mimes = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg'];
-    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
-    header('Cache-Control: public, max-age=86400');
-    header('Content-Length: ' . filesize($filePath));
-    readfile($filePath);
-    exit;
-}
-
-// --- Inquiries Endpoints (Shared Across All Devices) ---
+// --- Inquiries Endpoints (Shared Across All Devices via MySQL) ---
 if ($pathname === '/api/inquiries' && $method === 'POST') {
     $body = readRequestJson();
     $name = trim((string)($body['name'] ?? ''));
@@ -489,28 +635,64 @@ if ($pathname === '/api/inquiries' && $method === 'POST') {
         'dateLabel' => gmdate('M j, Y, H:i') . ' UTC',
     ];
 
-    $tx = withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($record) {
-        if (!is_array($list)) $list = [];
-        array_unshift($list, $record);
-        return ['data' => $list, 'result' => $record];
-    });
-    if (!$tx['ok']) {
-        sendJson(500, ['error' => 'Could not save inquiry to server']);
-    }
+    $ins = $pdo->prepare(
+        'INSERT INTO `inquiries` (`id`, `name`, `company`, `email`, `phone`, `country`, `product`, `quantity`, `message`, `attachment_name`, `attachment_file`, `created_at`, `date_label`) ' .
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $ins->execute([
+        $record['id'],
+        $record['name'],
+        $record['company'],
+        $record['email'],
+        $record['phone'],
+        $record['country'],
+        $record['product'],
+        $record['quantity'],
+        $record['message'],
+        $record['attachmentName'],
+        $record['attachmentFile'],
+        toMysqlDateTime($record['createdAt']),
+        $record['dateLabel'],
+    ]);
 
-    $site = loadJsonFile($SITE_FILE, null);
-    notifyWebhook(is_array($site) ? $site : null, $record);
-    sendJson(201, ['ok' => true, 'localOnly' => false, 'inquiry' => $record]);
+    $site = loadSiteFromDb($pdo);
+    notifyWebhook($site, $record);
+    sendJson(201, ['ok' => true, 'localOnly' => false, 'persistent' => true, 'inquiry' => $record]);
 }
 
 if ($pathname === '/api/inquiries' && $method === 'GET') {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    $list = loadJsonFile($INQUIRIES_FILE, []);
-    if (!is_array($list)) $list = [];
     $limit = isset($_GET['limit']) ? max(1, min(200, (int)$_GET['limit'])) : 0;
     $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
-    $outList = $limit > 0 ? array_slice($list, $offset, $limit) : $list;
-    sendJson(200, ['ok' => true, 'localOnly' => false, 'total' => count($list), 'inquiries' => $outList]);
+    $total = (int)$pdo->query('SELECT COUNT(*) FROM `inquiries`')->fetchColumn();
+    if ($limit > 0) {
+        $stmt = $pdo->prepare('SELECT * FROM `inquiries` ORDER BY `created_at` DESC LIMIT ? OFFSET ?');
+        $stmt->bindValue(1, $limit, PDO::PARAM_INT);
+        $stmt->bindValue(2, $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll();
+    } else {
+        $rows = $pdo->query('SELECT * FROM `inquiries` ORDER BY `created_at` DESC')->fetchAll();
+    }
+    $outList = [];
+    foreach ($rows as $r) {
+        $outList[] = [
+            'id' => (string)$r['id'],
+            'name' => (string)$r['name'],
+            'company' => (string)($r['company'] ?? ''),
+            'email' => (string)$r['email'],
+            'phone' => (string)($r['phone'] ?? ''),
+            'country' => (string)($r['country'] ?? ''),
+            'product' => (string)($r['product'] ?? ''),
+            'quantity' => (string)($r['quantity'] ?? ''),
+            'message' => (string)($r['message'] ?? ''),
+            'attachmentName' => (string)($r['attachment_name'] ?? ''),
+            'attachmentFile' => (string)($r['attachment_file'] ?? ''),
+            'createdAt' => fromMysqlDateTime((string)$r['created_at']),
+            'dateLabel' => (string)($r['date_label'] ?? ''),
+        ];
+    }
+    sendJson(200, ['ok' => true, 'localOnly' => false, 'persistent' => true, 'total' => $total, 'inquiries' => $outList]);
 }
 
 if (($pathname === '/api/inquiries/delete' && $method === 'POST') || (strpos($pathname, '/api/inquiries/') === 0 && $method === 'DELETE')) {
@@ -521,71 +703,27 @@ if (($pathname === '/api/inquiries/delete' && $method === 'POST') || (strpos($pa
     } else {
         $targetId = urldecode(substr($pathname, strlen('/api/inquiries/')));
     }
-    $tx = withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($targetId, $UPLOADS_DIR) {
-        if (!is_array($list)) $list = [];
-        $next = [];
-        foreach ($list as $item) {
-            if (($item['id'] ?? '') === $targetId) {
-                if (!empty($item['attachmentFile'])) {
-                    $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
-                    if (file_exists($f)) @unlink($f);
-                }
-                continue;
-            }
-            $next[] = $item;
-        }
-        return ['data' => $next, 'result' => true];
-    });
-    if (!$tx['ok']) {
-        sendJson(500, ['error' => 'Could not update inquiries store']);
+    $sel = $pdo->prepare('SELECT `attachment_file` FROM `inquiries` WHERE `id` = ?');
+    $sel->execute([$targetId]);
+    $file = $sel->fetchColumn();
+    if (is_string($file) && $file !== '') {
+        $f = $UPLOADS_DIR . '/' . basename($file);
+        if (file_exists($f)) @unlink($f);
     }
+    $del = $pdo->prepare('DELETE FROM `inquiries` WHERE `id` = ?');
+    $del->execute([$targetId]);
     sendJson(200, ['ok' => true]);
 }
 
 if (($pathname === '/api/inquiries/clear' && $method === 'POST') || ($pathname === '/api/inquiries' && $method === 'DELETE')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    withLockedJsonFile($INQUIRIES_FILE, [], function ($list) use ($UPLOADS_DIR) {
-        if (is_array($list)) {
-            foreach ($list as $item) {
-                if (!empty($item['attachmentFile'])) {
-                    $f = $UPLOADS_DIR . '/' . basename((string)$item['attachmentFile']);
-                    if (file_exists($f)) @unlink($f);
-                }
-            }
-        }
-        return ['data' => [], 'result' => true];
-    });
+    $files = $pdo->query('SELECT `attachment_file` FROM `inquiries` WHERE `attachment_file` <> ""')->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($files as $file) {
+        $f = $UPLOADS_DIR . '/' . basename((string)$file);
+        if (file_exists($f)) @unlink($f);
+    }
+    $pdo->exec('DELETE FROM `inquiries`');
     sendJson(200, ['ok' => true]);
 }
 
-if (strpos($pathname, '/api/attachments/') === 0 && $method === 'GET') {
-    if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    $fileName = basename(urldecode(substr($pathname, strlen('/api/attachments/'))));
-    $filePath = $UPLOADS_DIR . '/' . $fileName;
-    if ($fileName === '' || !is_file($filePath)) {
-        http_response_code(404);
-        echo 'Attachment not found';
-        exit;
-    }
-    $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-    $mimes = [
-        'pdf' => 'application/pdf',
-        'png' => 'image/png',
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'webp' => 'image/webp',
-        'svg' => 'image/svg+xml',
-        'zip' => 'application/zip',
-    ];
-    header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
-    header('Content-Disposition: attachment; filename="' . str_replace('"', '', $fileName) . '"');
-    header('Content-Security-Policy: default-src \'none\'; sandbox');
-    header('X-Content-Type-Options: nosniff');
-    header('Cache-Control: no-store');
-    header('Content-Length: ' . filesize($filePath));
-    readfile($filePath);
-    exit;
-}
-
 sendJson(404, ['error' => 'API route not found']);
-

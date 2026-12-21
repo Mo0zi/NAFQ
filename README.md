@@ -6,8 +6,17 @@ A production-ready B2B website and separate Admin Panel for **NAFQ Industries** 
 
 ```text
 nafq-industries-complete/
-├── server.js                       # Zero-dependency Node 22 HTTP + SQLite API + /NAFQADMIN auth + SEO routes
-├── models/                         # MODEL LAYER (data, validation, SQLite/localStorage sync, i18n)
+├── server.js                       # Node.js HTTP + MySQL (mysql2) API + /NAFQADMIN auth + SEO routes
+├── package.json                    # Node dependency manifest (mysql2)
+├── .env.example                    # MySQL & admin environment variable template
+├── database/
+│   └── schema.sql                  # MySQL 8.0 / MariaDB schema (site_config, inquiries, admin_auth, login_attempts)
+├── hostinger/                      # Hostinger Business/Shared PHP (PDO_MYSQL) deployment package
+│   ├── .htaccess
+│   └── api/
+│       ├── index.php               # PHP PDO_MYSQL API backend (/api/*)
+│       └── db.config.example.php   # Hostinger MySQL credentials template
+├── models/                         # MODEL LAYER (data, validation, MySQL/localStorage sync, i18n)
 │   ├── SiteModel.js                # Site config, defaults, B2B capabilities, Schema.org builder
 │   ├── ProductModel.js             # Product 3–5 photo rules, tree resolution & filtering
 │   ├── InquiryModel.js             # Bulk quote inquiries, tech-pack attachments & CSV export
@@ -38,32 +47,35 @@ nafq-industries-complete/
 │   └── images/
 │       ├── sections/               # Hero, About, and OEM banner photography
 │       └── products/               # 10 category folders × 30 product styles (120 WebP photos)
-├── data/                           # Auto-created SQLite database (nafq.sqlite)
-├── uploads/                        # Auto-created buyer tech-pack upload directory
+├── data/                           # Runtime session secret & optional MySQL export (mysql_import.sql)
+├── uploads/                        # Buyer tech-pack & admin image upload directory
 ├── robots.txt                      # Search crawler directives (blocks /NAFQADMIN/ and /api/)
 ├── sitemap.xml                     # Public XML sitemap with all 10 category URLs
 ├── index.html                      # Canonical redirect to customer/index.html
 └── README.md                       # Run instructions, MVC overview, and deployment checklist
 ```
 
-## Run on Localhost (One Command)
+## Run on Localhost (MySQL + Node.js)
 
-1. Open a terminal inside this folder (requires **Node.js 22+**):
+1. Copy `.env.example` to `.env` and fill in your **MySQL** connection details (`MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`).
+2. Install dependencies & start the server (`Node.js 18+`):
    ```bash
    cd nafq-industries-complete
+   npm install
    node server.js
    ```
-2. Open in your browser:
+   (`server.js` automatically initializes `site_config`, `inquiries`, `admin_auth`, and `login_attempts` in MySQL on first startup, or you can import `database/schema.sql` manually.)
+3. Open in your browser:
    - **Customer Website:** http://localhost:8000/customer/ *(clean category URLs like http://localhost:8000/customer/leather-jackets also work directly)*
    - **Protected Admin Panel:** http://localhost:8000/NAFQADMIN/
 
-> **Default Local Admin Login:** Username `admin`, Password `nafq-admin-2026` (set `NAFQ_ADMIN_PASSWORD` in environment or change it inside **NAFQADMIN → General → Security & Admin Password** immediately before going live).
+> **Default Local Admin Login:** Username `admin`, Password `nafq-admin-2026` (set `NAFQ_ADMIN_PASSWORD` in `.env` or change it inside **NAFQADMIN → General → Security & Admin Password** immediately before going live).
 
 ## How Admin Changes Sync to the Customer Website
 
-- All website content—company identity, logo, theme colours, hero, about section, product collections, wholesale products, manufacturing process steps, buyer advantage cards, FAQs, contact details, and SEO metadata—is managed via `NafqModels.Site` (`models/SiteModel.js`) backed by `data/nafq.sqlite` via `server.js` (`/api/site`).
-- When you sign in at **/NAFQADMIN**, edit any field, and click **Save Changes**, the configuration is persisted to SQLite (`data/nafq.sqlite`) so all visitors see updates on page load.
-- Quote requests (including optional tech-pack attachments) submitted through **Request a Bulk Quote** are stored via `NafqModels.Inquiry` (`POST /api/inquiries`) in `data/nafq.sqlite` and appear under **NAFQADMIN > Inquiries**.
+- All website content—company identity, logo, theme colours, hero, about section, product collections, wholesale products, manufacturing process steps, buyer advantage cards, FAQs, contact details, and SEO metadata—is managed via `NafqModels.Site` (`models/SiteModel.js`) backed by **MySQL** (`site_config` table) via `server.js` or `hostinger/api/index.php` (`/api/site`).
+- When you sign in at **/NAFQADMIN**, edit any field, and click **Save Changes**, the configuration is persisted to **MySQL** so all visitors across all devices see updates on page load.
+- Quote requests (including optional tech-pack attachments) submitted through **Request a Bulk Quote** are stored via `NafqModels.Inquiry` (`POST /api/inquiries`) in the MySQL `inquiries` table and appear under **NAFQADMIN > Inquiries**.
 - **Notification Webhook:** Set an optional webhook URL in **NAFQADMIN > Contact** (or `NAFQ_INQUIRY_WEBHOOK` env var) to forward every new buyer RFQ automatically to Zapier, Make, n8n, Slack, or your email workflow.
 
 ## Admin Panel Overview
@@ -83,13 +95,16 @@ nafq-industries-complete/
 
 ## Deployment Guide
 
-- **Hostinger Shared / Business / Cloud Hosting (Live Production — Cross-Device Sync Included):**
-  1. Run `bash scripts/build-hostinger-zip.sh` to build `/Users/mac/Downloads/nafq-hostinger-upload.zip` (automatically packages `.htaccess`, `api/index.php`, `customer/`, `NAFQADMIN/`, `models/`, `views/`, `controllers/`, `assets/` while excluding Vercel `api/index.js` and `vercel.json`).
-  2. Upload and extract `nafq-hostinger-upload.zip` directly inside Hostinger `public_html/`.
-  3. Open `https://yourdomain.com/nafqadmin`, sign in with `admin` / `nafq-admin-2026`, and immediately update your password under **General → Security & Admin Password**.
-- **Vercel Preview (`main` branch auto-deploy):**
-  Vercel deploys only `api/index.js` + static frontend (`hostinger/api/index.php` and `hostinger/.htaccess` sit outside `api/` and are excluded via `.vercelignore` so Vercel builds without function conflicts). Note that Vercel preview saves changes in browser `localStorage` only; Hostinger is the persistent live host.
+- **Hostinger Business / Growth / Shared Hosting (MySQL + PHP Live Production):**
+  1. In **Hostinger hPanel → Databases → Management**, create a MySQL database and user (keep the DB name, username, password, and host `localhost`).
+  2. *(Optional)* In **phpMyAdmin**, import `database/schema.sql` (and `data/mysql_import.sql` if migrating existing local content). Tables are also auto-created on first API request.
+  3. Run `bash scripts/build-hostinger-zip.sh` to build `/Users/mac/Downloads/nafq-hostinger-upload.zip` (packages `.htaccess`, `api/index.php`, `api/db.config.example.php`, `database/schema.sql`, `customer/`, `NAFQADMIN/`, `models/`, `views/`, `controllers/`, `assets/`).
+  4. Upload and extract `nafq-hostinger-upload.zip` directly inside Hostinger `public_html/`.
+  5. Inside `public_html/api/`, rename or copy `db.config.example.php` to **`db.config.php`** and fill in your Hostinger MySQL `database`, `username`, and `password`.
+  6. Open `https://yourdomain.com/api/health` to confirm `"persistent":true,"database":"mysql"`, then sign in at `https://yourdomain.com/nafqadmin` (`admin` / `nafq-admin-2026`) and immediately change your password under **General → Security & Admin Password**.
+- **Vercel (`main` branch auto-deploy):**
+  Vercel runs `api/index.js` + static frontend (`hostinger/`, `server.js`, and `database/` are excluded via `.vercelignore`). Set `MYSQL_URL` / `MYSQL_*` (or `KV_REST_API_*`) in Vercel Environment Variables if connecting Vercel to a cloud MySQL / Redis database; otherwise Vercel runs in browser-only preview mode.
 - **Node.js Hosting (Render, Railway, Fly.io, DigitalOcean, VPS with Nginx/PM2):**
-  Upload the complete `nafq-industries-complete/` folder and run `node server.js` (set `PORT`, `NAFQ_ADMIN_PASSWORD`, `NAFQ_SESSION_SECRET`, and optionally `NAFQ_INQUIRY_WEBHOOK` environment variables). Update `http://localhost:8000` in `robots.txt` and `sitemap.xml` to your real HTTPS domain.
+  Upload `nafq-industries-complete/`, run `npm install --omit=dev && node server.js` with `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `NAFQ_ADMIN_PASSWORD`, and `NAFQ_SESSION_SECRET` environment variables set. Update `http://localhost:8000` in `robots.txt` and `sitemap.xml` to your real HTTPS domain.
 - **Security Checklist Before Going Live:**
   Always replace the initial local admin password (`nafq-admin-2026`) via **NAFQADMIN → General → Security & Admin Password** or `NAFQ_ADMIN_PASSWORD` and serve behind HTTPS in production.

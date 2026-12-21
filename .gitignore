@@ -1,10 +1,14 @@
-# Runtime SQLite database, session secret & buyer uploads
+# Runtime session secret, local DB dumps & buyer uploads
 data/
 uploads/
 
-# Environment & local OS artifacts
+# Environment, local MySQL config & OS artifacts
 .env
 .env.*
+!.env.example
+hostinger/api/db.config.php
+api/db.config.php
 .DS_Store
 node_modules/
 *.log
+*.sqlite*
