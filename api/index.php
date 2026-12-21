@@ -204,17 +204,119 @@ function connectMysql(array $cfg): PDO {
     return $pdo;
 }
 
+function slugifyText(string $str): string {
+    $s = strtolower(trim($str));
+    $s = str_replace('&', ' and ', $s);
+    $s = (string)preg_replace('/[^a-z0-9]+/', '-', $s);
+    return trim($s, '-') ?: 'item';
+}
+
 function ensureSchema(PDO $pdo): void {
     $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS `site_config` (' .
-        '  `id` TINYINT UNSIGNED NOT NULL PRIMARY KEY,' .
-        '  `data` LONGTEXT NOT NULL,' .
-        '  `updated_at` DATETIME(3) NOT NULL' .
+        'CREATE TABLE IF NOT EXISTS `categories` (' .
+        '  `id` VARCHAR(80) NOT NULL PRIMARY KEY,' .
+        '  `parent_id` VARCHAR(80) NULL DEFAULT NULL,' .
+        '  `level` TINYINT UNSIGNED NOT NULL DEFAULT 1,' .
+        '  `name` VARCHAR(191) NOT NULL,' .
+        '  `slug` VARCHAR(191) NOT NULL,' .
+        '  `description` TEXT NULL,' .
+        '  `image_url` TEXT NULL,' .
+        '  `image_alt` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `is_active` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `sort_order` INT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),' .
+        '  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),' .
+        '  KEY `idx_categories_parent` (`parent_id`),' .
+        '  KEY `idx_categories_level_sort` (`level`, `sort_order`),' .
+        '  KEY `idx_categories_slug` (`slug`),' .
+        '  CONSTRAINT `fk_categories_parent` FOREIGN KEY (`parent_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE ON UPDATE CASCADE' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `products` (' .
+        '  `id` VARCHAR(80) NOT NULL PRIMARY KEY,' .
+        '  `category_id` VARCHAR(80) NULL DEFAULT NULL,' .
+        '  `subcategory_id` VARCHAR(80) NULL DEFAULT NULL,' .
+        '  `sub_subcategory_id` VARCHAR(80) NULL DEFAULT NULL,' .
+        '  `name` VARCHAR(255) NOT NULL,' .
+        '  `slug` VARCHAR(255) NOT NULL,' .
+        '  `description` TEXT NULL,' .
+        '  `moq` VARCHAR(120) NOT NULL DEFAULT "MOQ on request",' .
+        '  `material` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `sizes` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `colors` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `branding` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `lead_time` VARCHAR(120) NOT NULL DEFAULT "",' .
+        '  `primary_image` TEXT NULL,' .
+        '  `image_alt` VARCHAR(255) NOT NULL DEFAULT "",' .
+        '  `is_active` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `sort_order` INT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),' .
+        '  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),' .
+        '  KEY `idx_products_cat_l1` (`category_id`),' .
+        '  KEY `idx_products_cat_l2` (`subcategory_id`),' .
+        '  KEY `idx_products_cat_l3` (`sub_subcategory_id`),' .
+        '  KEY `idx_products_active_sort` (`is_active`, `sort_order`),' .
+        '  KEY `idx_products_slug` (`slug`),' .
+        '  CONSTRAINT `fk_products_cat_l1` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,' .
+        '  CONSTRAINT `fk_products_cat_l2` FOREIGN KEY (`subcategory_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,' .
+        '  CONSTRAINT `fk_products_cat_l3` FOREIGN KEY (`sub_subcategory_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `product_images` (' .
+        '  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,' .
+        '  `product_id` VARCHAR(80) NOT NULL,' .
+        '  `image_url` TEXT NOT NULL,' .
+        '  `slot_index` TINYINT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  `is_primary` TINYINT(1) NOT NULL DEFAULT 0,' .
+        '  UNIQUE KEY `uq_product_slot` (`product_id`, `slot_index`),' .
+        '  KEY `idx_product_images_product` (`product_id`),' .
+        '  CONSTRAINT `fk_product_images_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE CASCADE' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `process_steps` (' .
+        '  `id` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `step_number` VARCHAR(16) NOT NULL DEFAULT "01",' .
+        '  `title` VARCHAR(191) NOT NULL,' .
+        '  `description` TEXT NULL,' .
+        '  `is_active` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `sort_order` INT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  KEY `idx_process_steps_sort` (`sort_order`)' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `why_us_items` (' .
+        '  `id` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `title` VARCHAR(191) NOT NULL,' .
+        '  `description` TEXT NULL,' .
+        '  `is_active` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `sort_order` INT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  KEY `idx_why_us_sort` (`sort_order`)' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `faqs` (' .
+        '  `id` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `question` TEXT NOT NULL,' .
+        '  `answer` TEXT NOT NULL,' .
+        '  `is_active` TINYINT(1) NOT NULL DEFAULT 1,' .
+        '  `sort_order` INT UNSIGNED NOT NULL DEFAULT 0,' .
+        '  KEY `idx_faqs_sort` (`sort_order`)' .
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `site_settings` (' .
+        '  `setting_group` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `payload` LONGTEXT NOT NULL,' .
+        '  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)' .
         ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS `inquiries` (' .
         '  `id` VARCHAR(64) NOT NULL PRIMARY KEY,' .
+        '  `product_id` VARCHAR(80) NULL DEFAULT NULL,' .
         '  `name` VARCHAR(191) NOT NULL,' .
         '  `company` VARCHAR(191) NOT NULL DEFAULT "",' .
         '  `email` VARCHAR(191) NOT NULL,' .
@@ -225,11 +327,24 @@ function ensureSchema(PDO $pdo): void {
         '  `message` TEXT NULL,' .
         '  `attachment_name` VARCHAR(255) NOT NULL DEFAULT "",' .
         '  `attachment_file` VARCHAR(255) NOT NULL DEFAULT "",' .
-        '  `created_at` DATETIME(3) NOT NULL,' .
+        '  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),' .
         '  `date_label` VARCHAR(64) NOT NULL DEFAULT "",' .
-        '  KEY `idx_inquiries_created_at` (`created_at`)' .
+        '  KEY `idx_inquiries_created_at` (`created_at`),' .
+        '  KEY `idx_inquiries_product_id` (`product_id`),' .
+        '  CONSTRAINT `fk_inquiries_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE SET NULL ON UPDATE CASCADE' .
         ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    // Upgrade legacy inquiries table if product_id column was absent
+    $hasProdIdCol = $pdo->query("SHOW COLUMNS FROM `inquiries` LIKE 'product_id'")->fetch();
+    if (!$hasProdIdCol) {
+        $pdo->exec('ALTER TABLE `inquiries` ADD COLUMN `product_id` VARCHAR(80) NULL DEFAULT NULL AFTER `id`');
+        $pdo->exec('ALTER TABLE `inquiries` ADD KEY `idx_inquiries_product_id` (`product_id`)');
+        try {
+            $pdo->exec('ALTER TABLE `inquiries` ADD CONSTRAINT `fk_inquiries_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE SET NULL ON UPDATE CASCADE');
+        } catch (Throwable $e) {
+            // Ignore if legacy rows prevent immediate FK check
+        }
+    }
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS `admin_auth` (' .
         '  `id` TINYINT UNSIGNED NOT NULL PRIMARY KEY,' .
@@ -299,12 +414,474 @@ function ensureAdminAuth(PDO $pdo): array {
     ];
 }
 
+function deleteRowsNotIn(PDO $pdo, string $table, array $keptIds, string $extraWhere = ''): void {
+    if (empty($keptIds)) {
+        $sql = 'DELETE FROM `' . $table . '`' . ($extraWhere !== '' ? ' WHERE ' . $extraWhere : '');
+        $pdo->exec($sql);
+        return;
+    }
+    $placeholders = implode(',', array_fill(0, count($keptIds), '?'));
+    $sql = 'DELETE FROM `' . $table . '` WHERE `id` NOT IN (' . $placeholders . ')' . ($extraWhere !== '' ? ' AND (' . $extraWhere . ')' : '');
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(array_values($keptIds));
+}
+
+function saveSiteToDb(PDO $pdo, array $site, string $nowIso): void {
+    $nowDt = toMysqlDateTime($nowIso);
+    $pdo->beginTransaction();
+    try {
+        // 1. Upsert 3-Level Category Hierarchy (L1 -> L2 -> L3)
+        $catUpsert = $pdo->prepare(
+            'INSERT INTO `categories` (`id`, `parent_id`, `level`, `name`, `slug`, `description`, `image_url`, `image_alt`, `is_active`, `sort_order`, `created_at`, `updated_at`) ' .
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `parent_id` = VALUES(`parent_id`), `level` = VALUES(`level`), `name` = VALUES(`name`), `slug` = VALUES(`slug`), `description` = VALUES(`description`), `image_url` = VALUES(`image_url`), `image_alt` = VALUES(`image_alt`), `is_active` = VALUES(`is_active`), `sort_order` = VALUES(`sort_order`), `updated_at` = VALUES(`updated_at`)'
+        );
+
+        $l1Ids = [];
+        $l2Ids = [];
+        $l3Ids = [];
+        $allCatSet = [];
+        $categories = is_array($site['categories'] ?? null) ? $site['categories'] : [];
+
+        foreach ($categories as $i => $l1) {
+            if (!is_array($l1)) continue;
+            $c1Id = substr(trim((string)($l1['id'] ?? ('cat-' . $i))) ?: ('cat-' . $i), 0, 80);
+            $c1Name = trim((string)($l1['name'] ?? ''));
+            $catUpsert->execute([
+                $c1Id,
+                null,
+                1,
+                $c1Name,
+                substr(slugifyText($c1Name), 0, 191),
+                (string)($l1['desc'] ?? ''),
+                (string)($l1['image'] ?? ''),
+                substr((string)($l1['imageAlt'] ?? ''), 0, 255),
+                (!array_key_exists('active', $l1) || $l1['active'] !== false) ? 1 : 0,
+                $i,
+                $nowDt,
+                $nowDt,
+            ]);
+            $l1Ids[] = $c1Id;
+            $allCatSet[$c1Id] = true;
+
+            $children2 = is_array($l1['children'] ?? null) ? $l1['children'] : [];
+            foreach ($children2 as $j => $l2) {
+                if (!is_array($l2)) continue;
+                $c2Id = substr(trim((string)($l2['id'] ?? ('sub-' . $i . '-' . $j))) ?: ('sub-' . $i . '-' . $j), 0, 80);
+                $c2Name = trim((string)($l2['name'] ?? ''));
+                $catUpsert->execute([
+                    $c2Id,
+                    $c1Id,
+                    2,
+                    $c2Name,
+                    substr(slugifyText($c2Name), 0, 191),
+                    (string)($l2['desc'] ?? ''),
+                    '',
+                    '',
+                    (!array_key_exists('active', $l2) || $l2['active'] !== false) ? 1 : 0,
+                    $j,
+                    $nowDt,
+                    $nowDt,
+                ]);
+                $l2Ids[] = $c2Id;
+                $allCatSet[$c2Id] = true;
+
+                $children3 = is_array($l2['children'] ?? null) ? $l2['children'] : [];
+                foreach ($children3 as $k => $l3) {
+                    if (!is_array($l3)) continue;
+                    $c3Id = substr(trim((string)($l3['id'] ?? ('sub3-' . $i . '-' . $j . '-' . $k))) ?: ('sub3-' . $i . '-' . $j . '-' . $k), 0, 80);
+                    $c3Name = trim((string)($l3['name'] ?? ''));
+                    $catUpsert->execute([
+                        $c3Id,
+                        $c2Id,
+                        3,
+                        $c3Name,
+                        substr(slugifyText($c3Name), 0, 191),
+                        (string)($l3['desc'] ?? ''),
+                        '',
+                        '',
+                        (!array_key_exists('active', $l3) || $l3['active'] !== false) ? 1 : 0,
+                        $k,
+                        $nowDt,
+                        $nowDt,
+                    ]);
+                    $l3Ids[] = $c3Id;
+                    $allCatSet[$c3Id] = true;
+                }
+            }
+        }
+
+        // Prune removed categories bottom-up (L3 -> L2 -> L1) to preserve FK integrity
+        deleteRowsNotIn($pdo, 'categories', $l3Ids, '`level` = 3');
+        deleteRowsNotIn($pdo, 'categories', $l2Ids, '`level` = 2');
+        deleteRowsNotIn($pdo, 'categories', $l1Ids, '`level` = 1');
+
+        // 2. Upsert Products + 1-to-Many product_images
+        $prodUpsert = $pdo->prepare(
+            'INSERT INTO `products` (`id`, `category_id`, `subcategory_id`, `sub_subcategory_id`, `name`, `slug`, `description`, `moq`, `material`, `sizes`, `colors`, `branding`, `lead_time`, `primary_image`, `image_alt`, `is_active`, `sort_order`, `created_at`, `updated_at`) ' .
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `category_id` = VALUES(`category_id`), `subcategory_id` = VALUES(`subcategory_id`), `sub_subcategory_id` = VALUES(`sub_subcategory_id`), `name` = VALUES(`name`), `slug` = VALUES(`slug`), `description` = VALUES(`description`), `moq` = VALUES(`moq`), `material` = VALUES(`material`), `sizes` = VALUES(`sizes`), `colors` = VALUES(`colors`), `branding` = VALUES(`branding`), `lead_time` = VALUES(`lead_time`), `primary_image` = VALUES(`primary_image`), `image_alt` = VALUES(`image_alt`), `is_active` = VALUES(`is_active`), `sort_order` = VALUES(`sort_order`), `updated_at` = VALUES(`updated_at`)'
+        );
+        $delProdImgs = $pdo->prepare('DELETE FROM `product_images` WHERE `product_id` = ?');
+        $insProdImg = $pdo->prepare('INSERT INTO `product_images` (`product_id`, `image_url`, `slot_index`, `is_primary`) VALUES (?, ?, ?, ?)');
+
+        $keptProdIds = [];
+        $products = is_array($site['products'] ?? null) ? $site['products'] : [];
+        foreach ($products as $i => $p) {
+            if (!is_array($p)) continue;
+            $pId = substr(trim((string)($p['id'] ?? ('prod-' . $i))) ?: ('prod-' . $i), 0, 80);
+            $pName = trim((string)($p['name'] ?? ''));
+            $catId = trim((string)($p['categoryId'] ?? ''));
+            $subId = trim((string)($p['subcategoryId'] ?? ''));
+            $sub3Id = trim((string)($p['subSubcategoryId'] ?? ''));
+
+            $imgs = is_array($p['images'] ?? null) ? $p['images'] : [];
+            $primaryImg = trim((string)($p['image'] ?? ''));
+            if ($primaryImg === '') {
+                foreach ($imgs as $u) {
+                    if (trim((string)$u) !== '') {
+                        $primaryImg = trim((string)$u);
+                        break;
+                    }
+                }
+            }
+
+            $prodUpsert->execute([
+                $pId,
+                ($catId !== '' && isset($allCatSet[$catId])) ? $catId : null,
+                ($subId !== '' && isset($allCatSet[$subId])) ? $subId : null,
+                ($sub3Id !== '' && isset($allCatSet[$sub3Id])) ? $sub3Id : null,
+                substr($pName, 0, 255),
+                substr(slugifyText($pName), 0, 255),
+                (string)($p['desc'] ?? ''),
+                substr((string)($p['moq'] ?? 'MOQ on request'), 0, 120),
+                substr((string)($p['material'] ?? ''), 0, 255),
+                substr((string)($p['sizes'] ?? ''), 0, 255),
+                substr((string)($p['colors'] ?? ''), 0, 255),
+                substr((string)($p['branding'] ?? ''), 0, 255),
+                substr((string)($p['leadTime'] ?? ''), 0, 120),
+                $primaryImg,
+                substr((string)($p['imageAlt'] ?? ''), 0, 255),
+                (!array_key_exists('active', $p) || $p['active'] !== false) ? 1 : 0,
+                $i,
+                $nowDt,
+                $nowDt,
+            ]);
+            $keptProdIds[] = $pId;
+
+            $delProdImgs->execute([$pId]);
+            $primaryAssigned = false;
+            for ($slot = 0; $slot < 5; $slot++) {
+                $slotUrl = trim((string)($imgs[$slot] ?? ($slot === 0 ? $primaryImg : '')));
+                if ($slotUrl === '') continue;
+                $isPrim = !$primaryAssigned ? 1 : 0;
+                $primaryAssigned = true;
+                $insProdImg->execute([$pId, $slotUrl, $slot, $isPrim]);
+            }
+        }
+        deleteRowsNotIn($pdo, 'products', $keptProdIds);
+
+        // 3. Upsert Process Steps, Why-Us Cards & FAQs
+        $stepUpsert = $pdo->prepare(
+            'INSERT INTO `process_steps` (`id`, `step_number`, `title`, `description`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `step_number` = VALUES(`step_number`), `title` = VALUES(`title`), `description` = VALUES(`description`), `is_active` = VALUES(`is_active`), `sort_order` = VALUES(`sort_order`)'
+        );
+        $keptStepIds = [];
+        foreach ((is_array($site['processSteps'] ?? null) ? $site['processSteps'] : []) as $i => $st) {
+            if (!is_array($st)) continue;
+            $sId = substr(trim((string)($st['id'] ?? ('step-' . $i))) ?: ('step-' . $i), 0, 64);
+            $stepUpsert->execute([
+                $sId,
+                substr((string)($st['step'] ?? sprintf('%02d', $i + 1)), 0, 16),
+                substr((string)($st['title'] ?? ''), 0, 191),
+                (string)($st['desc'] ?? ''),
+                (!array_key_exists('active', $st) || $st['active'] !== false) ? 1 : 0,
+                $i,
+            ]);
+            $keptStepIds[] = $sId;
+        }
+        deleteRowsNotIn($pdo, 'process_steps', $keptStepIds);
+
+        $whyUpsert = $pdo->prepare(
+            'INSERT INTO `why_us_items` (`id`, `title`, `description`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`), `is_active` = VALUES(`is_active`), `sort_order` = VALUES(`sort_order`)'
+        );
+        $keptWhyIds = [];
+        foreach ((is_array($site['why'] ?? null) ? $site['why'] : []) as $i => $w) {
+            if (!is_array($w)) continue;
+            $wId = substr(trim((string)($w['id'] ?? ('why-' . $i))) ?: ('why-' . $i), 0, 64);
+            $whyUpsert->execute([
+                $wId,
+                substr((string)($w['title'] ?? ''), 0, 191),
+                (string)($w['desc'] ?? ''),
+                (!array_key_exists('active', $w) || $w['active'] !== false) ? 1 : 0,
+                $i,
+            ]);
+            $keptWhyIds[] = $wId;
+        }
+        deleteRowsNotIn($pdo, 'why_us_items', $keptWhyIds);
+
+        $faqUpsert = $pdo->prepare(
+            'INSERT INTO `faqs` (`id`, `question`, `answer`, `is_active`, `sort_order`) VALUES (?, ?, ?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `question` = VALUES(`question`), `answer` = VALUES(`answer`), `is_active` = VALUES(`is_active`), `sort_order` = VALUES(`sort_order`)'
+        );
+        $keptFaqIds = [];
+        foreach ((is_array($site['faqs'] ?? null) ? $site['faqs'] : []) as $i => $fq) {
+            if (!is_array($fq)) continue;
+            $fId = substr(trim((string)($fq['id'] ?? ('faq-' . $i))) ?: ('faq-' . $i), 0, 64);
+            $faqUpsert->execute([
+                $fId,
+                (string)($fq['q'] ?? ''),
+                (string)($fq['a'] ?? ''),
+                (!array_key_exists('active', $fq) || $fq['active'] !== false) ? 1 : 0,
+                $i,
+            ]);
+            $keptFaqIds[] = $fId;
+        }
+        deleteRowsNotIn($pdo, 'faqs', $keptFaqIds);
+
+        // 4. Upsert Grouped Site Settings
+        $metaPayload = [];
+        foreach ([
+            'collectionsHeading',
+            'collectionsIntro',
+            'productsHeading',
+            'productsIntro',
+            'processHeading',
+            'whyHeading',
+            'quoteHeading',
+            'quoteIntro',
+            'footerText',
+            'homeProductsLimit',
+        ] as $metaKey) {
+            if (array_key_exists($metaKey, $site)) {
+                $metaPayload[$metaKey] = $site[$metaKey];
+            }
+        }
+        $settingGroups = [
+            'company' => $site['company'] ?? [],
+            'sections' => $site['sections'] ?? [],
+            'theme' => $site['theme'] ?? [],
+            'hero' => $site['hero'] ?? [],
+            'about' => $site['about'] ?? [],
+            'oem' => $site['oem'] ?? [],
+            'contact' => $site['contact'] ?? [],
+            'social' => $site['social'] ?? [],
+            'seo' => $site['seo'] ?? [],
+            'meta' => $metaPayload,
+        ];
+        $setUpsert = $pdo->prepare(
+            'INSERT INTO `site_settings` (`setting_group`, `payload`, `updated_at`) VALUES (?, ?, ?) ' .
+            'ON DUPLICATE KEY UPDATE `payload` = VALUES(`payload`), `updated_at` = VALUES(`updated_at`)'
+        );
+        foreach ($settingGroups as $grp => $payloadVal) {
+            $jsonStr = json_encode($payloadVal, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $setUpsert->execute([$grp, $jsonStr !== false ? $jsonStr : '{}', $nowDt]);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function resetSiteInDb(PDO $pdo): void {
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('DELETE FROM `product_images`');
+        $pdo->exec('DELETE FROM `products`');
+        $pdo->exec('DELETE FROM `categories` WHERE `level` = 3');
+        $pdo->exec('DELETE FROM `categories` WHERE `level` = 2');
+        $pdo->exec('DELETE FROM `categories` WHERE `level` = 1');
+        $pdo->exec('DELETE FROM `process_steps`');
+        $pdo->exec('DELETE FROM `why_us_items`');
+        $pdo->exec('DELETE FROM `faqs`');
+        $pdo->exec('DELETE FROM `site_settings`');
+        if ($pdo->query("SHOW TABLES LIKE 'site_config'")->fetch()) {
+            $pdo->exec('DELETE FROM `site_config`');
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
 function loadSiteFromDb(PDO $pdo): ?array {
-    $stmt = $pdo->query('SELECT `data` FROM `site_config` WHERE `id` = 1');
-    $raw = $stmt->fetchColumn();
-    if (!is_string($raw) || $raw === '') return null;
-    $decoded = json_decode($raw, true);
-    return (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) ? $decoded : null;
+    $settingsRows = $pdo->query('SELECT `setting_group`, `payload` FROM `site_settings`')->fetchAll();
+    $catRows = $pdo->query('SELECT * FROM `categories` ORDER BY `level` ASC, `sort_order` ASC')->fetchAll();
+    $prodRows = $pdo->query('SELECT * FROM `products` ORDER BY `sort_order` ASC')->fetchAll();
+
+    // Auto-migrate legacy single-blob site_config table if relational tables are still empty
+    if (empty($settingsRows) && empty($catRows) && empty($prodRows)) {
+        $hasLegacy = $pdo->query("SHOW TABLES LIKE 'site_config'")->fetch();
+        if ($hasLegacy) {
+            $raw = $pdo->query('SELECT `data` FROM `site_config` WHERE `id` = 1')->fetchColumn();
+            if (is_string($raw) && $raw !== '') {
+                $legacy = json_decode($raw, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($legacy) && !empty($legacy)) {
+                    saveSiteToDb($pdo, $legacy, gmdate('c'));
+                    $settingsRows = $pdo->query('SELECT `setting_group`, `payload` FROM `site_settings`')->fetchAll();
+                    $catRows = $pdo->query('SELECT * FROM `categories` ORDER BY `level` ASC, `sort_order` ASC')->fetchAll();
+                    $prodRows = $pdo->query('SELECT * FROM `products` ORDER BY `sort_order` ASC')->fetchAll();
+                }
+            }
+        }
+    }
+
+    if (empty($settingsRows) && empty($catRows) && empty($prodRows)) {
+        return null;
+    }
+
+    $site = [];
+    foreach ($settingsRows as $sr) {
+        $grp = (string)$sr['setting_group'];
+        $decoded = json_decode((string)$sr['payload'], true);
+        if (!is_array($decoded)) continue;
+        if ($grp === 'meta') {
+            foreach ($decoded as $k => $v) {
+                $site[$k] = $v;
+            }
+        } else {
+            $site[$grp] = $decoded;
+        }
+    }
+
+    // Reconstruct 3-level nested category tree
+    $l1List = [];
+    $l1Index = [];
+    $l2Ref = [];
+    foreach ($catRows as $cr) {
+        $lvl = (int)$cr['level'];
+        $id = (string)$cr['id'];
+        if ($lvl === 1) {
+            $idx = count($l1List);
+            $l1List[] = [
+                'id' => $id,
+                'name' => (string)$cr['name'],
+                'desc' => (string)($cr['description'] ?? ''),
+                'image' => (string)($cr['image_url'] ?? ''),
+                'imageAlt' => (string)($cr['image_alt'] ?? ''),
+                'active' => ((int)$cr['is_active']) === 1,
+                'children' => [],
+            ];
+            $l1Index[$id] = $idx;
+        } elseif ($lvl === 2) {
+            $parentId = (string)($cr['parent_id'] ?? '');
+            if (!isset($l1Index[$parentId])) continue;
+            $pIdx = $l1Index[$parentId];
+            $cIdx = count($l1List[$pIdx]['children']);
+            $l1List[$pIdx]['children'][] = [
+                'id' => $id,
+                'name' => (string)$cr['name'],
+                'desc' => (string)($cr['description'] ?? ''),
+                'active' => ((int)$cr['is_active']) === 1,
+                'children' => [],
+            ];
+            $l2Ref[$id] = [$pIdx, $cIdx];
+        } elseif ($lvl === 3) {
+            $parentId = (string)($cr['parent_id'] ?? '');
+            if (!isset($l2Ref[$parentId])) continue;
+            [$pIdx, $cIdx] = $l2Ref[$parentId];
+            $l1List[$pIdx]['children'][$cIdx]['children'][] = [
+                'id' => $id,
+                'name' => (string)$cr['name'],
+                'desc' => (string)($cr['description'] ?? ''),
+                'active' => ((int)$cr['is_active']) === 1,
+            ];
+        }
+    }
+    $site['categories'] = $l1List;
+
+    // Reconstruct Products + 5-slot Product Gallery Images
+    $imgRows = $pdo->query('SELECT `product_id`, `image_url`, `slot_index` FROM `product_images` ORDER BY `product_id` ASC, `slot_index` ASC')->fetchAll();
+    $imgsByProd = [];
+    foreach ($imgRows as $ir) {
+        $pid = (string)$ir['product_id'];
+        $slot = max(0, min(4, (int)$ir['slot_index']));
+        if (!isset($imgsByProd[$pid])) {
+            $imgsByProd[$pid] = ['', '', '', '', ''];
+        }
+        $imgsByProd[$pid][$slot] = (string)$ir['image_url'];
+    }
+
+    $prodList = [];
+    foreach ($prodRows as $pr) {
+        $pid = (string)$pr['id'];
+        $slots = $imgsByProd[$pid] ?? ['', '', '', '', ''];
+        $primary = (string)($pr['primary_image'] ?? '');
+        if ($primary === '') {
+            foreach ($slots as $u) {
+                if ($u !== '') {
+                    $primary = $u;
+                    break;
+                }
+            }
+        }
+        if ($slots[0] === '' && $primary !== '') {
+            $slots[0] = $primary;
+        }
+        $prodList[] = [
+            'id' => $pid,
+            'name' => (string)$pr['name'],
+            'categoryId' => (string)($pr['category_id'] ?? ''),
+            'subcategoryId' => (string)($pr['subcategory_id'] ?? ''),
+            'subSubcategoryId' => (string)($pr['sub_subcategory_id'] ?? ''),
+            'desc' => (string)($pr['description'] ?? ''),
+            'moq' => (string)($pr['moq'] ?? 'MOQ on request'),
+            'material' => (string)($pr['material'] ?? ''),
+            'sizes' => (string)($pr['sizes'] ?? ''),
+            'colors' => (string)($pr['colors'] ?? ''),
+            'branding' => (string)($pr['branding'] ?? ''),
+            'leadTime' => (string)($pr['lead_time'] ?? ''),
+            'image' => $primary,
+            'images' => $slots,
+            'imageAlt' => (string)($pr['image_alt'] ?? ''),
+            'active' => ((int)$pr['is_active']) === 1,
+        ];
+    }
+    $site['products'] = $prodList;
+
+    // Reconstruct Process Steps, Why-Us Cards & FAQs
+    $stepRows = $pdo->query('SELECT * FROM `process_steps` ORDER BY `sort_order` ASC')->fetchAll();
+    if (!empty($stepRows)) {
+        $site['processSteps'] = array_map(function ($r) {
+            return [
+                'id' => (string)$r['id'],
+                'step' => (string)$r['step_number'],
+                'title' => (string)$r['title'],
+                'desc' => (string)($r['description'] ?? ''),
+                'active' => ((int)$r['is_active']) === 1,
+            ];
+        }, $stepRows);
+    }
+
+    $whyRows = $pdo->query('SELECT * FROM `why_us_items` ORDER BY `sort_order` ASC')->fetchAll();
+    if (!empty($whyRows)) {
+        $site['why'] = array_map(function ($r) {
+            return [
+                'id' => (string)$r['id'],
+                'title' => (string)$r['title'],
+                'desc' => (string)($r['description'] ?? ''),
+                'active' => ((int)$r['is_active']) === 1,
+            ];
+        }, $whyRows);
+    }
+
+    $faqRows = $pdo->query('SELECT * FROM `faqs` ORDER BY `sort_order` ASC')->fetchAll();
+    if (!empty($faqRows)) {
+        $site['faqs'] = array_map(function ($r) {
+            return [
+                'id' => (string)$r['id'],
+                'q' => (string)$r['question'],
+                'a' => (string)$r['answer'],
+                'active' => ((int)$r['is_active']) === 1,
+            ];
+        }, $faqRows);
+    }
+
+    return $site;
 }
 
 function readRequestJson(): array {
@@ -542,22 +1119,14 @@ if ($pathname === '/api/site' && ($method === 'PUT' || $method === 'POST')) {
     if (!is_array($siteObj) || empty($siteObj)) {
         sendJson(400, ['error' => 'Invalid site payload']);
     }
-    $encoded = json_encode($siteObj, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    if ($encoded === false) {
-        sendJson(400, ['error' => 'Could not encode site JSON']);
-    }
     $now = gmdate('c');
-    $stmt = $pdo->prepare(
-        'INSERT INTO `site_config` (`id`, `data`, `updated_at`) VALUES (1, ?, ?) ' .
-        'ON DUPLICATE KEY UPDATE `data` = VALUES(`data`), `updated_at` = VALUES(`updated_at`)'
-    );
-    $stmt->execute([$encoded, toMysqlDateTime($now)]);
+    saveSiteToDb($pdo, $siteObj, $now);
     sendJson(200, ['ok' => true, 'localOnly' => false, 'persistent' => true, 'database' => 'mysql', 'updatedAt' => $now]);
 }
 
 if (($pathname === '/api/site' && $method === 'DELETE') || ($pathname === '/api/site/reset' && $method === 'POST')) {
     if (!$session) sendJson(401, ['error' => 'Admin authentication required']);
-    $pdo->exec('DELETE FROM `site_config` WHERE `id` = 1');
+    resetSiteInDb($pdo);
     sendJson(200, ['ok' => true, 'localOnly' => false, 'persistent' => true]);
 }
 
@@ -619,8 +1188,24 @@ if ($pathname === '/api/inquiries' && $method === 'POST') {
         }
     }
 
+    $prodMatchId = null;
+    $reqProdId = trim((string)($body['productId'] ?? ''));
+    if ($reqProdId !== '') {
+        $chk = $pdo->prepare('SELECT `id` FROM `products` WHERE `id` = ? LIMIT 1');
+        $chk->execute([$reqProdId]);
+        $found = $chk->fetchColumn();
+        if (is_string($found) && $found !== '') $prodMatchId = $found;
+    }
+    if ($prodMatchId === null && trim((string)($body['product'] ?? '')) !== '') {
+        $chk = $pdo->prepare('SELECT `id` FROM `products` WHERE `name` = ? LIMIT 1');
+        $chk->execute([trim((string)$body['product'])]);
+        $found = $chk->fetchColumn();
+        if (is_string($found) && $found !== '') $prodMatchId = $found;
+    }
+
     $record = [
         'id' => 'inq-' . round(microtime(true) * 1000) . '-' . bin2hex(random_bytes(3)),
+        'productId' => $prodMatchId,
         'name' => $name,
         'company' => trim((string)($body['company'] ?? '')),
         'email' => $email,
@@ -636,11 +1221,12 @@ if ($pathname === '/api/inquiries' && $method === 'POST') {
     ];
 
     $ins = $pdo->prepare(
-        'INSERT INTO `inquiries` (`id`, `name`, `company`, `email`, `phone`, `country`, `product`, `quantity`, `message`, `attachment_name`, `attachment_file`, `created_at`, `date_label`) ' .
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO `inquiries` (`id`, `product_id`, `name`, `company`, `email`, `phone`, `country`, `product`, `quantity`, `message`, `attachment_name`, `attachment_file`, `created_at`, `date_label`) ' .
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $ins->execute([
         $record['id'],
+        $record['productId'],
         $record['name'],
         $record['company'],
         $record['email'],
