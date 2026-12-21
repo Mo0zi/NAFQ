@@ -1,4 +1,6 @@
 # NAFQ Industries — Hostinger Apache / LiteSpeed Rules
+DirectoryIndex index.html index.php
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
 

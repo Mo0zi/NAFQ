@@ -30,6 +30,8 @@ cp "$STAGE/data/.htaccess" "$STAGE/uploads/.htaccess"
 cp "$STAGE/data/.htaccess" "$STAGE/database/.htaccess"
 
 find "$STAGE" -name ".DS_Store" -delete
+find "$STAGE" -type d -exec chmod 755 {} +
+find "$STAGE" -type f -exec chmod 644 {} +
 rm -f "$OUT_ZIP"
 (cd "$STAGE" && zip -rq "$OUT_ZIP" .)
 
