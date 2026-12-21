@@ -1,8 +1,10 @@
 # NAFQ Industries — Hostinger Apache / LiteSpeed Rules
 DirectoryIndex index.html index.php
+Options -Indexes
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  RewriteBase /
 
   # Block direct access to internal data, uploads, database files, dev router, DB config, and git metadata
   RewriteRule ^(data|uploads|database|\.git)(/|$) - [F,L]
@@ -11,23 +13,22 @@ DirectoryIndex index.html index.php
 
   # Route all /api/* requests to Hostinger PHP backend
   RewriteCond %{REQUEST_URI} !/api/index\.php$
-  RewriteRule ^api/.*$ api/index.php [L,QSA]
+  RewriteRule ^api/.*$ /api/index.php [L,QSA]
 
-  # Support both /nafqadmin and /NAFQADMIN cleanly
-  RewriteRule ^nafqadmin/?$ NAFQADMIN/index.html [L]
-  RewriteRule ^NAFQADMIN/?$ NAFQADMIN/index.html [L]
+  # Support /nafqadmin and /NAFQADMIN (case-insensitive) cleanly
+  RewriteRule ^nafqadmin/?$ /NAFQADMIN/index.html [L,NC]
 
   # Clean SEO Category URLs
-  RewriteRule ^customer/leather-jackets/?$ customer/category.html?id=cat-jackets [L,QSA]
-  RewriteRule ^customer/leather-bags/?$ customer/category.html?id=cat-bags [L,QSA]
-  RewriteRule ^customer/leather-wallets/?$ customer/category.html?id=cat-wallets [L,QSA]
-  RewriteRule ^customer/leather-belts/?$ customer/category.html?id=cat-belts [L,QSA]
-  RewriteRule ^customer/leather-gloves/?$ customer/category.html?id=cat-gloves [L,QSA]
-  RewriteRule ^customer/leather-vests/?$ customer/category.html?id=cat-vests [L,QSA]
-  RewriteRule ^customer/leather-trousers/?$ customer/category.html?id=cat-trousers [L,QSA]
-  RewriteRule ^customer/leather-skirts-dresses/?$ customer/category.html?id=cat-skirts [L,QSA]
-  RewriteRule ^customer/leather-accessories/?$ customer/category.html?id=cat-acc [L,QSA]
-  RewriteRule ^customer/leather-small-goods/?$ customer/category.html?id=cat-slg [L,QSA]
+  RewriteRule ^customer/leather-jackets/?$ /customer/category.html?id=cat-jackets [L,QSA]
+  RewriteRule ^customer/leather-bags/?$ /customer/category.html?id=cat-bags [L,QSA]
+  RewriteRule ^customer/leather-wallets/?$ /customer/category.html?id=cat-wallets [L,QSA]
+  RewriteRule ^customer/leather-belts/?$ /customer/category.html?id=cat-belts [L,QSA]
+  RewriteRule ^customer/leather-gloves/?$ /customer/category.html?id=cat-gloves [L,QSA]
+  RewriteRule ^customer/leather-vests/?$ /customer/category.html?id=cat-vests [L,QSA]
+  RewriteRule ^customer/leather-trousers/?$ /customer/category.html?id=cat-trousers [L,QSA]
+  RewriteRule ^customer/leather-skirts-dresses/?$ /customer/category.html?id=cat-skirts [L,QSA]
+  RewriteRule ^customer/leather-accessories/?$ /customer/category.html?id=cat-acc [L,QSA]
+  RewriteRule ^customer/leather-small-goods/?$ /customer/category.html?id=cat-slg [L,QSA]
 </IfModule>
 
 <IfModule mod_setenvif.c>
