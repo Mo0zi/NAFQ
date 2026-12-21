@@ -108,7 +108,7 @@
       </div>
 
       <div class="security-warning-banner persistence-warning-banner" id="localOnlyBanner" hidden>
-        <strong>Preview Mode (Not Synced Across Devices):</strong> This server has no database connected, so additions saved here appear in <strong>this browser only</strong> and will <strong>not</strong> list on other devices. Open <code>/nafqadmin</code> on your live Hostinger domain (from <code>nafq-hostinger-upload.zip</code>), or add <code>KV_REST_API_URL</code> + <code>KV_REST_API_TOKEN</code> in Vercel Environment Variables.
+        <strong>MySQL Not Connected (Changes Saved in This Browser Only):</strong> Your MySQL database is not configured yet, so changes will <strong>not</strong> sync to other devices. Configure <code>api/db.config.php</code> with your Hostinger MySQL credentials (from <code>api/db.config.example.php</code>).
       </div>
 
       <div class="toast-banner" id="statusBanner" role="status" aria-live="polite" hidden></div>

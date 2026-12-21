@@ -129,7 +129,7 @@
           if (res && res.localOnly) {
             updatePersistenceBanner({ persistent: false, localOnly: true });
             View.showStatus(
-              'Saved in THIS browser only — NOT synced to other devices (stateless host has no database). Use your Hostinger URL or add Vercel KV.',
+              'Saved in THIS browser only — MySQL is not connected yet. Configure api/db.config.php for cross-device sync.',
               true,
               true
             );
@@ -1191,8 +1191,7 @@
 
   function isServerNonPersistent(meta) {
     if (!meta) return false;
-    if (meta.localOnly === true || meta.persistent === false) return true;
-    return meta.runtime === 'vercel' && meta.persistent !== true;
+    return meta.localOnly === true || meta.persistent === false;
   }
 
   function updatePersistenceBanner(meta) {
@@ -1203,7 +1202,7 @@
     if (authNotice) {
       if (isLocalOnly) {
         authNotice.innerHTML =
-          '<strong>Preview Host (No Database):</strong> Changes made on this URL only save in this browser and will <strong>not</strong> appear on other devices. Open <code>/nafqadmin</code> on your Hostinger domain for live sync.';
+          '<strong>MySQL Not Connected:</strong> Changes made right now will only save in this browser and will <strong>not</strong> sync across devices. Copy <code>api/db.config.example.php</code> to <code>api/db.config.php</code> with your MySQL credentials.';
         authNotice.hidden = false;
       } else {
         authNotice.hidden = true;
@@ -1358,7 +1357,7 @@
         }
       })
       .catch(function () {
-        showAuthGate('Backend server is unreachable. Start the site with "node server.js".', { persistent: false });
+        showAuthGate('PHP backend is unreachable. Check your hosting server or run "php -S 127.0.0.1:8000 router.php".', { persistent: false });
       });
   }
 

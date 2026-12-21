@@ -41,3 +41,4 @@ CREATE TABLE IF NOT EXISTS `login_attempts` (
   `attempted_at` INT UNSIGNED NOT NULL,
   KEY `idx_login_attempts_ip_time` (`ip`, `attempted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

@@ -15,3 +15,4 @@ return [
     // Optional: set a fixed 64-char hex secret for session cookies
     'session_secret' => '',
 ];
+

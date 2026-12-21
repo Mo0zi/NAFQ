@@ -2,13 +2,7 @@
 data/
 uploads/
 
-# Environment, local MySQL config & OS artifacts
-.env
-.env.*
-!.env.example
-hostinger/api/db.config.php
+# Hostinger MySQL credentials & OS artifacts
 api/db.config.php
 .DS_Store
-node_modules/
 *.log
-*.sqlite*
