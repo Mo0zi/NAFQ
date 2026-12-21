@@ -1346,8 +1346,16 @@
     global
       .fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
+        return res.json().catch(function () {
+          return {};
+        }).then(function (json) {
+          if (!res.ok) {
+            var err = new Error((json && json.error) || 'HTTP ' + res.status);
+            err.meta = json;
+            throw err;
+          }
+          return json;
+        });
       })
       .then(function (authInfo) {
         if (authInfo && authInfo.authenticated) {
@@ -1356,8 +1364,11 @@
           showAuthGate('', authInfo);
         }
       })
-      .catch(function () {
-        showAuthGate('PHP backend is unreachable. Check your hosting server or run "php -S 127.0.0.1:8000 router.php".', { persistent: false });
+      .catch(function (err) {
+        showAuthGate(
+          (err && err.message) || 'PHP backend is unreachable. Check your hosting server or run "php -S 127.0.0.1:8000 router.php".',
+          (err && err.meta) || { persistent: false }
+        );
       });
   }
 
