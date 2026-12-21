@@ -37,7 +37,7 @@ nafq-industries-complete/
 │   ├── privacy.html
 │   ├── terms.html
 │   └── styles.css
-├── NAFQADMIN/                      # Protected Admin Panel (/nafqadmin & /NAFQADMIN)
+├── nafqadmin/                      # Protected Admin Panel (/nafqadmin & /NAFQADMIN)
 │   ├── index.html
 │   └── styles.css
 ├── assets/                         # Logo and 120 WebP product/section photos

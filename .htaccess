@@ -16,7 +16,7 @@ Options -Indexes
   RewriteRule ^api/.*$ /api/index.php [L,QSA]
 
   # Support /nafqadmin and /NAFQADMIN (case-insensitive) cleanly
-  RewriteRule ^nafqadmin/?$ /NAFQADMIN/index.html [L,NC]
+  RewriteRule ^nafqadmin/?$ /nafqadmin/index.html [L,NC]
 
   # Clean SEO Category URLs
   RewriteRule ^customer/leather-jackets/?$ /customer/category.html?id=cat-jackets [L,QSA]

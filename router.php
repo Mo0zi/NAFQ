@@ -31,7 +31,7 @@ if (preg_match('#^/(nafqadmin|NAFQADMIN)/?$#', $decoded)) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     header('X-Robots-Tag: noindex, nofollow');
-    readfile(__DIR__ . '/NAFQADMIN/index.html');
+    readfile(__DIR__ . '/nafqadmin/index.html');
     return true;
 }
 

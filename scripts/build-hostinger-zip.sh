@@ -16,7 +16,7 @@ if [ -f "$ROOT/api/db.config.php" ]; then
 fi
 cp "$ROOT/database/schema.sql" "$STAGE/database/schema.sql"
 
-cp -R "$ROOT/customer" "$ROOT/NAFQADMIN" "$ROOT/models" "$ROOT/views" "$ROOT/controllers" "$ROOT/assets" "$STAGE/"
+cp -R "$ROOT/customer" "$ROOT/nafqadmin" "$ROOT/models" "$ROOT/views" "$ROOT/controllers" "$ROOT/assets" "$STAGE/"
 
 cat > "$STAGE/data/.htaccess" <<'EOF'
 <IfModule mod_authz_core.c>

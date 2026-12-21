@@ -1,9 +1,8 @@
 User-agent: *
 Allow: /customer/
 Allow: /assets/
+Disallow: /nafqadmin/
 Disallow: /NAFQADMIN/
 Disallow: /api/
 
-# Replace localhost with your live production domain before submitting to Google Search Console
-Sitemap: http://localhost:8000/sitemap.xml
-
+Sitemap: https://nafqindustries.com/sitemap.xml

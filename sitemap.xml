@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/xmlns/sitemap/0.9">
-  <!-- Replace http://localhost:8000 with your production HTTPS domain before deploying -->
-  <url><loc>http://localhost:8000/customer/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
-  <url><loc>http://localhost:8000/customer/products.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-jackets</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-bags</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-wallets</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-belts</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-gloves</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-vests</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-trousers</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-skirts-dresses</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-accessories</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>http://localhost:8000/customer/leather-small-goods</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
-  <url><loc>http://localhost:8000/customer/privacy.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
-  <url><loc>http://localhost:8000/customer/terms.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://nafqindustries.com/customer/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://nafqindustries.com/customer/products.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-jackets</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-bags</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-wallets</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-belts</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-gloves</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-vests</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-trousers</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-skirts-dresses</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-accessories</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://nafqindustries.com/customer/leather-small-goods</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://nafqindustries.com/customer/privacy.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://nafqindustries.com/customer/terms.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
 </urlset>
