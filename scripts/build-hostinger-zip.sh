@@ -11,6 +11,9 @@ mkdir -p "$STAGE/api" "$STAGE/database" "$STAGE/data" "$STAGE/uploads/techpacks"
 cp "$ROOT/.htaccess" "$ROOT/index.html" "$ROOT/robots.txt" "$ROOT/sitemap.xml" "$STAGE/"
 cp "$ROOT/api/index.php" "$STAGE/api/index.php"
 cp "$ROOT/api/db.config.example.php" "$STAGE/api/db.config.example.php"
+if [ -f "$ROOT/api/db.config.php" ]; then
+  cp "$ROOT/api/db.config.php" "$STAGE/api/db.config.php"
+fi
 cp "$ROOT/database/schema.sql" "$STAGE/database/schema.sql"
 
 cp -R "$ROOT/customer" "$ROOT/NAFQADMIN" "$ROOT/models" "$ROOT/views" "$ROOT/controllers" "$ROOT/assets" "$STAGE/"
